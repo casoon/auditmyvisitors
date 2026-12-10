@@ -35,6 +35,7 @@
 ## Annahmen (nicht verifiziert, bei Gelegenheit klären)
 
 - Für die Google-OAuth-Verifizierung braucht die öffentliche Seite eine erreichbare
-  Privacy Policy. `https://auditmyvisitors.casoon.de/` antwortet mit 200, die im README
-  verlinkte `/datenschutz` mit 404 — die Anforderung ist damit aktuell nicht erfüllt.
-  Die Seite liegt in einem anderen Repository. (Issue #1)
+  Privacy Policy. Die Produktseite auf casoon.de ist abgeschaltet; die Projektseite
+  (`https://casoon.github.io/auditmyvisitors/`) ist der zentrale Ort, README und OAuth
+  verweisen auf `docs/guides/data-and-privacy/`. Offen: ob Google diese Seite als
+  Privacy Policy akzeptiert. (Issue #1)

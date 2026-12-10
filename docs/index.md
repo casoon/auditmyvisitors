@@ -13,7 +13,7 @@ It runs on your machine against the Google APIs, with your own Google login and 
 access. There is no backend and no BigQuery setup.
 
 **Status:** `0.3.1`. Release binaries for macOS (Apple Silicon), Linux x86_64 and Windows
-x86_64. The product website is [auditmyvisitors.casoon.de](https://auditmyvisitors.casoon.de/).
+x86_64.
 
 ## Where to start
 

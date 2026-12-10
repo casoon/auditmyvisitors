@@ -253,7 +253,7 @@ The tool runs entirely on your local device. There is no server, no backend, no 
 - No data is shared with third parties
 - Read-only access to GA4 and Search Console
 
-Full privacy policy: https://auditmyvisitors.casoon.de/datenschutz
+Full privacy policy: https://casoon.github.io/auditmyvisitors/docs/guides/data-and-privacy/
 
 ## License
 

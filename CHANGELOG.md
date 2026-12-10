@@ -11,6 +11,7 @@ All notable changes to auditmyvisitors are listed here. auditmyvisitors follows
 ### Changed
 
 - **Pages:** the project site uses the current shared theme (0.23.2).
+- **Pages:** the project site replaces the former product website; the README links its privacy page.
 - **Pages:** the start page shows a "Works with" band for GA4 and Search Console, a release teaser,
   an FAQ and a closing link to the quickstart, and the footer follows the page language (theme 0.12.3).
 

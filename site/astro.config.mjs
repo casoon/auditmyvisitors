@@ -12,11 +12,9 @@ export default defineConfig({
       description:
         'Local CLI reporting for Google Analytics 4 and Search Console: overviews, page and query analysis, before/after comparisons and PDF export. No backend, read-only access.',
       tagline: 'GA4 and Search Console in the terminal',
-      website: 'https://auditmyvisitors.casoon.de',
       repo: 'casoon/auditmyvisitors',
       license: 'MIT',
       packages: [
-        { label: 'Website', href: 'https://auditmyvisitors.casoon.de/' },
         { label: 'GitHub releases', href: 'https://github.com/casoon/auditmyvisitors/releases' },
       ],
       // No CHANGELOG.md yet: the GitHub releases carry no notes to derive one from.
