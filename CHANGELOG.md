@@ -7,9 +7,12 @@ All notable changes to auditmyvisitors are listed here. auditmyvisitors follows
 
 ### Added
 
-- **Releases:** every release ships a `SHA256SUMS` file and a signed build provenance attestation, and the installer verifies the download against it. Details: [Installation](https://github.com/casoon/auditmyvisitors#installation).
+- **Install:** Installers for macOS and Linux (shell) and Windows (PowerShell) in every release; they verify the SHA-256 checksum and install into `~/.local/bin`. Details: [Installation](https://casoon.github.io/auditmyvisitors/docs/getting-started/installation/).
+- **Releases:** builds for Linux arm64 and Windows arm64, a `sha256.sum` file, a CycloneDX SBOM and signed build provenance for every release file; binaries are built with `cargo auditable`.
+
 ### Changed
 
+- **Releases:** releases are built by dist and ship archives named `auditmyvisitors-<target>.tar.gz` (`.zip` on Windows) instead of bare binaries. `install.sh` hands over to the release installer and still honours `INSTALL_DIR`.
 - **Pages:** the project site uses the current shared theme (0.27.0).
 - **Pages:** the footer links the matching CASOON service page.
 - **Pages:** the project site replaces the former product website; the README links its privacy page.

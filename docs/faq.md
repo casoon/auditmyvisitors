@@ -31,6 +31,6 @@ length of the two windows (30 days each by default), for the whole property or o
 
 ## Does it run on Windows?
 
-Yes. Download `auditmyvisitors-windows-x86_64.exe` from the latest release and put it in a
-directory on your `PATH`. On macOS (Apple Silicon) and Linux (x86_64) the install script does the
-download. See [Installation](../getting-started/installation/).
+Yes, on x64 and arm64. A PowerShell one-liner installs it, just as a shell one-liner does on
+macOS (Apple Silicon) and Linux (x86_64 and arm64). See
+[Installation](../getting-started/installation/).
