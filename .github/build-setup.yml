@@ -1,0 +1,13 @@
+# Steps dist injects into the build-local-artifacts job of release.yml, right after checkout
+# (github-build-setup in dist-workspace.toml). The Google OAuth client is compiled into the
+# binary through option_env! (src/auth/credentials.rs); without these variables a release
+# build would only carry placeholders and every login would fail.
+- name: OAuth client for the release build
+  shell: bash
+  env:
+    GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+    GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+  run: |
+    test -n "$GOOGLE_CLIENT_ID" && test -n "$GOOGLE_CLIENT_SECRET"
+    echo "GOOGLE_CLIENT_ID=$GOOGLE_CLIENT_ID" >> "$GITHUB_ENV"
+    echo "GOOGLE_CLIENT_SECRET=$GOOGLE_CLIENT_SECRET" >> "$GITHUB_ENV"

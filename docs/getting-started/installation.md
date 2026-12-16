@@ -1,41 +1,61 @@
 ---
 title: Installation
-description: Install the release binary on macOS or Linux, download it on Windows, or build it from source.
+description: Install the release binary on macOS, Linux or Windows with one command, or build it from source.
 order: 1
 ---
 
 ## macOS and Linux
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/casoon/auditmyvisitors/main/install.sh | bash
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/casoon/auditmyvisitors/releases/latest/download/auditmyvisitors-installer.sh | sh
 ```
 
-The script detects the platform, asks the GitHub API for the latest release and downloads the
-matching binary to `~/.local/bin`. Set `INSTALL_DIR` to install somewhere else:
+The installer picks the build for your platform from the latest release, checks its SHA-256
+checksum and puts `auditmyvisitors` into `~/.local/bin` (or `$XDG_BIN_HOME`). If that directory is
+not on your `PATH`, it adds it to your shell configuration. To install somewhere else without
+touching `PATH`, set `AUDITMYVISITORS_UNMANAGED_INSTALL`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/casoon/auditmyvisitors/main/install.sh | INSTALL_DIR="$HOME/bin" bash
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/casoon/auditmyvisitors/releases/latest/download/auditmyvisitors-installer.sh | AUDITMYVISITORS_UNMANAGED_INSTALL="$HOME/bin" sh
 ```
 
-If the directory is not on your `PATH`, the script prints the `export PATH=…` line to add to
-`~/.zshrc` or `~/.bashrc`.
-
-Supported by the script:
-
-| Platform | Release artefact |
-| --- | --- |
-| macOS, Apple Silicon (`arm64`) | `auditmyvisitors-macos-arm64` |
-| Linux `x86_64` (static, musl) | `auditmyvisitors-linux-x86_64` |
-
-Intel Macs are no longer supported by the release builds. On an Apple Silicon Mac the script
-refuses to run in a Rosetta shell (it then sees `x86_64`); open a native terminal and run it
-again. On an Intel Mac, build from source.
+To pin a release, replace `latest/download` with `download/vX.Y.Z`. The older
+`install.sh` link still works and hands over to this installer; it accepts `INSTALL_DIR` and
+`VERSION`.
 
 ## Windows
 
-Download `auditmyvisitors-windows-x86_64.exe` from the
-[latest release](https://github.com/casoon/auditmyvisitors/releases/latest) and put it in a
-directory on your `PATH`.
+In PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/casoon/auditmyvisitors/releases/latest/download/auditmyvisitors-installer.ps1 | iex"
+```
+
+## Platforms
+
+| Platform | Release archive |
+| --- | --- |
+| macOS, Apple Silicon (`arm64`) | `auditmyvisitors-aarch64-apple-darwin.tar.gz` |
+| Linux `x86_64` (static, musl) | `auditmyvisitors-x86_64-unknown-linux-musl.tar.gz` |
+| Linux `arm64` (static, musl) | `auditmyvisitors-aarch64-unknown-linux-musl.tar.gz` |
+| Windows `x64` | `auditmyvisitors-x86_64-pc-windows-msvc.zip` |
+| Windows `arm64` | `auditmyvisitors-aarch64-pc-windows-msvc.zip` |
+
+Each archive contains a folder `auditmyvisitors-TARGET/` with the binary, `README.md`, `LICENSE`
+and `CHANGELOG.md`. Intel Macs are not supported by the release builds; on an Intel Mac, build
+from source. On an Apple Silicon Mac, `install.sh` refuses to run in a Rosetta shell (it then sees
+`x86_64`); open a native terminal and run it again.
+
+## Verify the download
+
+Official binaries come only from the GitHub releases of `casoon/auditmyvisitors`, built there by
+the release workflow. Each release lists the SHA-256 of every file in `sha256.sum` and carries
+signed build provenance:
+
+```sh
+shasum -a 256 -c auditmyvisitors-aarch64-apple-darwin.tar.gz.sha256
+gh attestation verify auditmyvisitors-aarch64-apple-darwin.tar.gz --repo casoon/auditmyvisitors
+```
 
 ## Build from source
 

@@ -81,9 +81,10 @@ Tests; die HTTP-Clients selbst ebenfalls nicht.
   `-D warnings` und `cargo test` auf Linux, `cargo check --all-targets` auf Windows
   für die `#[cfg(not(unix))]`-Pfade, und derselbe Check gegen einen auf die MSRV
   gepinnten 1.88-Toolchain
-- `.github/workflows/release.yml` — baut auf Tag `v*` für macOS arm64, Linux x86_64
-  (musl) und Windows x86_64 und hängt die Binaries ans Release. Ein Tag mit
-  Bindestrich (`v1.2.3-rc.1`) erscheint als Pre-Release.
+- `.github/workflows/release.yml` — von dist aus `dist-workspace.toml` erzeugt (nie von
+  Hand ändern): baut auf Tag für macOS arm64, Linux x86_64/arm64 (musl) und Windows
+  x64/arm64, mit Shell- und PowerShell-Installer, `sha256.sum`, SBOM und signierter
+  Build-Provenance. Ein Tag mit Bindestrich (`v1.2.3-rc.1`) erscheint als Pre-Release.
 - `Cargo.lock` ist versioniert, damit Release-Builds reproduzierbar sind
 
 ## Weiterführend

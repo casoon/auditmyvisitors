@@ -5,6 +5,7 @@ edition = "2021"
 rust-version = "1.88"
 description = "CLI tool for Google Analytics 4 and Search Console reporting"
 license = "MIT"
+repository = "https://github.com/casoon/auditmyvisitors"
 
 [[bin]]
 name = "auditmyvisitors"
@@ -79,3 +80,7 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
+
+# The profile dist builds release binaries with.
+[profile.dist]
+inherits = "release"
