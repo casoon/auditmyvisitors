@@ -5,6 +5,14 @@ All notable changes to auditmyvisitors are listed here. auditmyvisitors follows
 
 ## [Unreleased]
 
+### Changed
+
+- **PDF:** tables, section headings and notice boxes have a slightly different look, the page number is centred, and table headings repeat on every page, because the PDF library was updated. The content is the same.
+
+### Security
+
+- **Dependencies:** updated to versions without the known vulnerabilities, among them the TLS, HTTP and JSON libraries; the unused `oauth2` package is gone. Two reports about `quick-xml` remain, which comes in through the PDF library.
+
 ## [0.3.2] - 2026-12-27
 
 ### Added
