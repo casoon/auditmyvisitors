@@ -15,10 +15,14 @@
   `GOOGLE_CLIENT_SECRET` beim Build enthält das Binary Platzhalter und schlägt beim
   ersten Login mit einer klaren Meldung fehl. Deshalb `make build` / `make release`
   statt `cargo build` direkt.
-- **Release-Plattformen.** Der Workflow baut macOS arm64, Linux x86_64 (musl) und
-  Windows x86_64. Intel-macOS wird nicht mehr unterstützt; `install.sh` erkennt
-  Darwin/x86_64 und verweist auf den Build aus dem Quellcode, statt ein fehlendes
-  Artefakt herunterzuladen.
+- **Release-Plattformen.** dist baut macOS arm64, Linux x86_64 und arm64 (musl) sowie
+  Windows x64 und arm64 (`dist-workspace.toml`). Intel-macOS wird nicht unterstützt;
+  `install.sh` erkennt Darwin/x86_64 und verweist auf den Build aus dem Quellcode, statt den
+  Installer ins Leere laufen zu lassen.
+- **OAuth-Client im Release-Build.** Die Secrets `GOOGLE_CLIENT_ID` und
+  `GOOGLE_CLIENT_SECRET` kommen über `.github/build-setup.yml` (von dist in den Build-Job
+  eingefügt) in die Umgebung. Fehlen sie, bricht der Build-Job ab, statt ein Binary ohne
+  Login zu veröffentlichen.
 - **MSRV 1.88**, in CI gegen einen 1.88-Toolchain geprüft. Den Wert setzt nicht
   dieses Crate, sondern der Abhängigkeitsbaum: `image` und `time` verlangen 1.88,
   `runemark` nur 1.85. Er gilt für das committete `Cargo.lock` — ohne Lockfile wäre

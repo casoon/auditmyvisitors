@@ -12,8 +12,8 @@ URLs are worth a better title or landing page, and what changed after a deploy.
 It runs on your machine against the Google APIs, with your own Google login and read-only
 access. There is no backend and no BigQuery setup.
 
-**Status:** `0.3.2`. Release binaries for macOS (Apple Silicon), Linux x86_64 and Windows
-x86_64.
+**Status:** `0.4.0`. Release binaries for macOS (Apple Silicon), Linux and Windows
+(both x86_64 and arm64).
 
 ## Where to start
 

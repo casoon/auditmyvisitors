@@ -5,9 +5,17 @@ All notable changes to auditmyvisitors are listed here. auditmyvisitors follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
+### Added
+
+- **Install:** Installers for macOS and Linux (shell) and Windows (PowerShell) in every release; they verify the SHA-256 checksum and install into `~/.local/bin`. Details: [Installation](https://casoon.github.io/auditmyvisitors/docs/getting-started/installation/).
+- **Releases:** builds for Linux arm64 and Windows arm64, a `sha256.sum` file, a CycloneDX SBOM and signed build provenance for every release file; binaries are built with `cargo auditable`.
+
 ### Changed
 
 - **PDF:** tables, section headings and notice boxes have a slightly different look, the page number is centred, and table headings repeat on every page, because the PDF library was updated. The content is the same.
+- **Releases:** releases are built by dist and ship archives named `auditmyvisitors-<target>.tar.gz` (`.zip` on Windows) instead of bare binaries. `install.sh` hands over to the release installer and still honours `INSTALL_DIR`.
 
 ### Fixed
 

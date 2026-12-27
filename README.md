@@ -46,29 +46,39 @@ Avg. position           14.3
 
 ## Installation
 
-### macOS / Linux — one-line installer
+### macOS and Linux
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/casoon/auditmyvisitors/main/install.sh | bash
+curl --proto '=https' --tlsv1.2 -LsSf https://github.com/casoon/auditmyvisitors/releases/latest/download/auditmyvisitors-installer.sh | sh
 ```
 
-Installs `auditmyvisitors` to `~/.local/bin`. Set `INSTALL_DIR` to choose a different location.
-
-The installer checks the download against the release's `SHA256SUMS` before installing it. macOS builds are Apple Silicon only. On an Intel Mac, build from source.
-
-Official binaries come only from the
-[GitHub releases of `casoon/auditmyvisitors`](https://github.com/casoon/auditmyvisitors/releases) —
-built there by the release workflow, never on a developer machine. To verify a
-download by hand, check the hash and the signed build provenance:
-
-```bash
-grep " <file>" SHA256SUMS | shasum -a 256 -c
-gh attestation verify <file> --repo casoon/auditmyvisitors
-```
+Builds exist for macOS on Apple Silicon and Linux on x86_64 and arm64 (static musl). Intel Macs
+are not supported; build from source there.
 
 ### Windows
 
-Download the latest binary from the [releases page](https://github.com/casoon/auditmyvisitors/releases/latest) and add it to your `PATH`.
+On Windows (x64 and arm64), in PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -c "irm https://github.com/casoon/auditmyvisitors/releases/latest/download/auditmyvisitors-installer.ps1 | iex"
+```
+
+Both installers verify the SHA-256 checksum and put `auditmyvisitors` into `~/.local/bin`, adding
+that directory to `PATH` if it is missing. Set `AUDITMYVISITORS_UNMANAGED_INSTALL=<dir>` to install
+into another directory without touching `PATH`. To pin a release, replace `latest/download` with
+`download/vX.Y.Z`.
+
+### Verify the download
+
+Official binaries come only from the
+[GitHub releases of `casoon/auditmyvisitors`](https://github.com/casoon/auditmyvisitors/releases) —
+built there by the release workflow, never on a developer machine. Each release lists the SHA-256
+of every file in `sha256.sum` and carries signed build provenance. To check an archive by hand:
+
+```bash
+shasum -a 256 -c auditmyvisitors-aarch64-apple-darwin.tar.gz.sha256
+gh attestation verify auditmyvisitors-aarch64-apple-darwin.tar.gz --repo casoon/auditmyvisitors
+```
 
 ### Build from source
 

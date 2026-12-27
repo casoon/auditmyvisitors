@@ -45,7 +45,12 @@ const latestRelease = config.changelog
         {
           label: 'macOS · Linux',
           command:
-            'curl -fsSL https://raw.githubusercontent.com/casoon/auditmyvisitors/main/install.sh | bash',
+            "curl --proto '=https' --tlsv1.2 -LsSf https://github.com/casoon/auditmyvisitors/releases/latest/download/auditmyvisitors-installer.sh | sh",
+        },
+        {
+          label: 'Windows',
+          command:
+            'powershell -ExecutionPolicy Bypass -c "irm https://github.com/casoon/auditmyvisitors/releases/latest/download/auditmyvisitors-installer.ps1 | iex"',
         },
       ]}
     />
@@ -137,7 +142,7 @@ const latestRelease = config.changelog
   <Quickstart
     lead="Install it, sign in, pick your website, and the first report is on screen. Or just type auditmyvisitors and it walks you through the same steps in a menu."
     steps={[
-      'Install it with the line above. On Windows, download it from the GitHub releases page.',
+      'Install it with the line above for your system.',
       'Sign in with your Google account and allow read access.',
       'Pick your website and run your first report.',
     ]}
