@@ -5,6 +5,8 @@ All notable changes to auditmyvisitors are listed here. auditmyvisitors follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-27
+
 ### Added
 
 - **Releases:** every release ships a `SHA256SUMS` file and a signed build provenance attestation, and the installer verifies the download against it. Details: [Installation](https://github.com/casoon/auditmyvisitors#installation).
