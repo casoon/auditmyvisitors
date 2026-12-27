@@ -477,9 +477,22 @@ pub struct TrendsReport {
     pub insights: Vec<Insight>,
 }
 
+impl TrendsReport {
+    /// The last two complete weeks, older one first. A week that has just begun
+    /// compared with a full one would always look like a collapse.
+    pub fn last_complete_weeks(&self) -> Option<(&WeekRow, &WeekRow)> {
+        let mut complete = self.weeks.iter().rev().filter(|w| w.complete);
+        let last = complete.next()?;
+        let prev = complete.next()?;
+        Some((prev, last))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WeekRow {
     pub week_start: String,
+    /// All seven days lie inside the report period and have final data
+    pub complete: bool,
     pub sessions: i64,
     pub clicks: f64,
     pub impressions: f64,
@@ -580,7 +593,6 @@ pub struct Recommendation {
 pub struct SitemapEntry {
     pub url: String,
     pub submitted_urls: i64,
-    pub indexed_urls: i64,
     pub warnings: i64,
     pub errors: i64,
     pub last_submitted: Option<String>,
@@ -590,7 +602,7 @@ pub struct SitemapEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UrlInspectionResult {
     pub url: String,
-    pub verdict: String,        // "PASS", "FAIL", "PARTIAL", "VERDICT_UNSPECIFIED"
+    pub verdict: String,        // "PASS", "FAIL", "NEUTRAL", "PARTIAL", "VERDICT_UNSPECIFIED"
     pub coverage_state: String,
     pub robots_allowed: bool,
     pub indexing_allowed: bool,
@@ -604,6 +616,5 @@ pub struct SiteHealthReport {
     pub property_name: String,
     pub sitemaps: Vec<SitemapEntry>,
     pub total_submitted: i64,
-    pub total_indexed: i64,
     pub url_inspections: Vec<UrlInspectionResult>,
 }

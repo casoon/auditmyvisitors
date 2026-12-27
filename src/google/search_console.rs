@@ -17,6 +17,7 @@ pub struct SearchAnalyticsRequest {
     pub start_date: String, // YYYY-MM-DD
     pub end_date: String,
     pub dimensions: Vec<String>, // "page", "query", "country", "device", "date"
+    /// Full URL for exactly that URL, or a path for every URL with that path
     pub page_filter: Option<String>,
     pub row_limit: Option<i32>,
 }
@@ -64,7 +65,6 @@ pub async fn list_sites(access_token: &str) -> Result<Vec<String>> {
 pub struct SitemapInfo {
     pub path: String,
     pub submitted: i64,
-    pub indexed: i64,
     pub warnings: i64,
     pub errors: i64,
     pub last_submitted: Option<String>,
@@ -88,11 +88,9 @@ pub async fn list_sitemaps(access_token: &str, site_url: &str) -> Result<Vec<Sit
         .iter()
         .map(|s| {
             let mut submitted = 0i64;
-            let mut indexed = 0i64;
             if let Some(contents) = s["contents"].as_array() {
                 for c in contents {
                     submitted += c["submitted"].as_str().and_then(|v| v.parse().ok()).unwrap_or(0);
-                    indexed  += c["indexed"].as_str().and_then(|v| v.parse().ok()).unwrap_or(0);
                 }
             }
             let last_submitted = s["lastSubmitted"].as_str()
@@ -100,7 +98,6 @@ pub async fn list_sitemaps(access_token: &str, site_url: &str) -> Result<Vec<Sit
             SitemapInfo {
                 path: s["path"].as_str().unwrap_or("").to_string(),
                 submitted,
-                indexed,
                 warnings: s["warnings"].as_str().and_then(|v| v.parse().ok()).unwrap_or(0),
                 errors:   s["errors"].as_str().and_then(|v| v.parse().ok()).unwrap_or(0),
                 last_submitted,
@@ -117,7 +114,7 @@ pub async fn list_sitemaps(access_token: &str, site_url: &str) -> Result<Vec<Sit
 #[derive(Debug, Clone)]
 pub struct UrlInspectionData {
     pub url: String,
-    pub verdict: String,        // "PASS", "FAIL", "PARTIAL", "VERDICT_UNSPECIFIED"
+    pub verdict: String,        // "PASS", "FAIL", "NEUTRAL", "PARTIAL", "VERDICT_UNSPECIFIED"
     pub coverage_state: String, // "Submitted and indexed", "Crawled - currently not indexed", etc.
     pub robots_allowed: bool,
     pub indexing_allowed: bool,
@@ -188,13 +185,7 @@ pub async fn query(
     }
 
     if let Some(page) = &req.page_filter {
-        body["dimensionFilterGroups"] = json!([{
-            "filters": [{
-                "dimension": "page",
-                "operator": "equals",
-                "expression": page
-            }]
-        }]);
+        body["dimensionFilterGroups"] = json!([{ "filters": [page_filter(page)] }]);
     }
 
     let response = super::send_with_retry(|| {
@@ -226,4 +217,47 @@ pub async fn query(
         .collect();
 
     Ok(SearchAnalyticsResponse { rows })
+}
+
+/// Search Console only knows full URLs. A path like `/blog/post` therefore
+/// becomes a pattern for that path on any host of the property, with or without
+/// trailing slash, query string and fragment — the URLs GA4 counts as one page.
+fn page_filter(page: &str) -> serde_json::Value {
+    if page.starts_with("http://") || page.starts_with("https://") {
+        return json!({ "dimension": "page", "operator": "equals", "expression": page });
+    }
+
+    let mut path = String::new();
+    for c in page.trim_end_matches('/').chars() {
+        if c.is_ascii_punctuation() && c != '/' {
+            path.push('\\');
+        }
+        path.push(c);
+    }
+    json!({
+        "dimension": "page",
+        "operator": "includingRegex",
+        "expression": format!("^https?://[^/]+{path}/?([?#].*)?$"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_url_is_matched_exactly() {
+        let filter = page_filter("https://example.com/blog/post");
+        assert_eq!(filter["operator"], "equals");
+        assert_eq!(filter["expression"], "https://example.com/blog/post");
+    }
+
+    /// `equals` with a bare path never matched anything.
+    #[test]
+    fn a_path_becomes_a_pattern_for_any_host() {
+        let filter = page_filter("/blog/v1.2-notes/");
+        assert_eq!(filter["operator"], "includingRegex");
+        assert_eq!(filter["expression"], r"^https?://[^/]+/blog/v1\.2\-notes/?([?#].*)?$");
+        assert_eq!(page_filter("/")["expression"], "^https?://[^/]+/?([?#].*)?$");
+    }
 }

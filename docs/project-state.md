@@ -19,7 +19,7 @@ gegen die Google-APIs, mit dessen eigenem OAuth-Login.
 | CLI | `clap` (derive) + `inquire` für den interaktiven Modus |
 | Terminal-Ausgabe | `runemark` (Farbpolitik, Insight-Reports), `comfy-table` (Tabellen), `indicatif` (Spinner) |
 | PDF | `renderreport` 0.2.4 (Typst-basiert) |
-| Konfiguration | `toml` in `~/.config/auditmyvisitors/config.toml` |
+| Konfiguration | `toml` in `config.toml` im Config-Verzeichnis (siehe Persistenz) |
 | Fehler | `thiserror` (`AppError`) + `anyhow` (Binary-Ebene) |
 | Logging | `tracing` / `tracing-subscriber`, nur bei `--verbose` |
 
@@ -33,7 +33,7 @@ gegen die Google-APIs, mit dessen eigenem OAuth-Login.
 
 OAuth2 Authorization Code Flow mit PKCE (`src/auth/`). Der Browser öffnet den
 Google-Consent, ein lokaler TCP-Listener (`src/auth/server.rs`) nimmt den Redirect
-entgegen, Tokens landen als JSON unter `~/.config/auditmyvisitors/tokens.json`
+entgegen, Tokens landen als JSON in `tokens.json` im Config-Verzeichnis
 (`src/storage/mod.rs`). Refresh läuft automatisch über `auth::ensure_valid_token()`. Die Token-Datei wird
 unter Unix beim Schreiben auf `0600` gesetzt.
 
@@ -52,7 +52,8 @@ Client-ID und Client-Secret werden über `option_env!` zur Compile-Zeit eingebet
 
 ## Persistenz
 
-Ausschließlich lokal unter `~/.config/auditmyvisitors/`:
+Ausschließlich lokal unter `auditmyvisitors/` im Config-Verzeichnis der Plattform (`dirs::config_dir()`:
+Linux `~/.config`, macOS `~/Library/Application Support`, Windows `%APPDATA%`):
 
 - `config.toml` — ausgewählte Properties, Report-Defaults, Insight-Schwellwerte, manuelle Cluster
 - `tokens.json` — OAuth-Tokens
@@ -62,14 +63,14 @@ PDF-Exporte landen per Default unter `./output/<property-slug>-<datum>.pdf`.
 
 ## Tests
 
-99 Unit-Tests, inline in den jeweiligen Modulen (`#[cfg(test)]`), kein separates
+127 Unit-Tests, inline in den jeweiligen Modulen (`#[cfg(test)]`), kein separates
 `tests/`-Verzeichnis. Getestet werden reine Funktionen: Scores, Intent-Klassifikation,
 Clustering, Schwellwertlogik, Insight-Rendering, Formatierung — und seit der
 `GoogleApi`-Naht auch `reports::top_pages`, `page_detail`, `overview`, `compare`,
-`decay`, `growth` und `trends` — GA4/Search-Console-Merge, sessionsgewichtete
+`decay`, `growth`, `trends`, `opportunities`, `queries` und `ai_traffic` — GA4/Search-Console-Merge, sessionsgewichtete
 Mittelwerte, die Trennung von aktueller und Vorperiode, die Fenster-Arithmetik um
 ein Änderungsdatum und die ISO-Wochen-Bucketierung über beide Datumsformate. Die
-übrigen 8 Report-Module sind über dieselbe Naht testbar, haben aber noch keine
+übrigen 5 Report-Module sind über dieselbe Naht testbar, haben aber noch keine
 Tests; die HTTP-Clients selbst ebenfalls nicht.
 
 `cargo test` und `cargo clippy --all-targets -- -D warnings` laufen sauber durch.

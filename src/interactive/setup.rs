@@ -95,6 +95,8 @@ async fn select_properties(config: &mut AppConfig, api: &impl GoogleApi) -> anyh
         .unwrap();
 
     config.set_ga4_property(selected_ga4.name.clone(), selected_ga4.display_name.clone());
+    // Belongs to the previous property; without a new choice there is none
+    config.properties.search_console_url = None;
 
     // Search Console selection
     if !sc_sites.is_empty() {

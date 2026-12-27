@@ -1,6 +1,6 @@
 [package]
 name = "auditmyvisitors"
-version = "0.3.1"
+version = "0.3.2"
 edition = "2021"
 rust-version = "1.88"
 description = "CLI tool for Google Analytics 4 and Search Console reporting"
@@ -36,9 +36,6 @@ serde_json = "1"
 
 # TOML config files
 toml = "0.8"
-
-# OAuth2 with PKCE
-oauth2 = "4"
 
 # Open browser
 webbrowser = "1"

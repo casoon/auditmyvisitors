@@ -25,6 +25,7 @@ use crate::ui::style::Paint;
 
 use cli::{AuthAction, Cli, Command, ExportAction, PropertiesAction, ReportAction, SnapshotAction};
 use config::AppConfig;
+use errors::without_search_console;
 use google::api::GoogleApi;
 
 #[tokio::main]
@@ -147,6 +148,8 @@ async fn handle_properties(action: PropertiesAction, config: &mut AppConfig) -> 
                 .unwrap();
 
             config.set_ga4_property(selected_ga4.name.clone(), selected_ga4.display_name.clone());
+            // Belongs to the previous property; without a new choice there is none
+            config.properties.search_console_url = None;
 
             // Search Console selection (optional)
             if !sc_sites.is_empty() {
@@ -195,26 +198,35 @@ async fn handle_report(action: ReportAction, config: &AppConfig) -> anyhow::Resu
             );
             let report = report?;
             let top_pages = top_pages?;
-            let opportunities = opportunities?;
-            let growth = growth?;
-            let trends = trends?;
-            let clusters = clusters?;
+            let opportunities = without_search_console(opportunities)?;
+            let growth = without_search_console(growth)?;
+            let trends = without_search_console(trends)?;
+            let clusters = without_search_console(clusters)?;
             pb.finish_and_clear();
             ui::print_overview(&report);
 
             let narrative_input = narrative::NarrativeInput {
                 overview: Some(&report),
                 top_pages: Some(&top_pages),
-                opportunities: Some(&opportunities),
-                growth: Some(&growth),
+                opportunities: opportunities.as_ref(),
+                growth: growth.as_ref(),
                 ai_traffic: None,
-                clusters: Some(&clusters),
+                clusters: clusters.as_ref(),
             };
             let summary = narrative::management_summary(&narrative_input);
             ui::print_management_summary(&summary);
-            ui::print_growth_highlights(&growth);
-            ui::print_trend_highlights(&trends);
-            ui::print_cluster_highlights(&clusters);
+            if let Some(growth) = &growth {
+                ui::print_growth_highlights(growth);
+            }
+            if let Some(trends) = &trends {
+                ui::print_trend_highlights(trends);
+            }
+            if let Some(clusters) = &clusters {
+                ui::print_cluster_highlights(clusters);
+            }
+            if config.properties.search_console_url.is_none() {
+                ui::print_search_console_hint();
+            }
 
             // Show snapshot comparison if a previous snapshot exists
             let today = chrono::Utc::now().format("%Y-%m-%d").to_string();

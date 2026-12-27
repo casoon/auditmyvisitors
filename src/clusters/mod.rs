@@ -42,20 +42,19 @@ pub fn cluster_from_url(url: &str) -> Option<String> {
 }
 
 /// Assign a query to a cluster using manual definitions.
-/// Returns the first matching cluster name, or `None`.
+/// The longest matching term wins, then the cluster name in alphabetical order;
+/// the map itself has no stable order.
 pub fn cluster_from_manual(
     query: &str,
     manual_clusters: &HashMap<String, Vec<String>>,
 ) -> Option<String> {
     let lower = query.to_lowercase();
-    for (name, terms) in manual_clusters {
-        for term in terms {
-            if lower.contains(&term.to_lowercase()) {
-                return Some(name.clone());
-            }
-        }
-    }
-    None
+    manual_clusters
+        .iter()
+        .flat_map(|(name, terms)| terms.iter().map(move |term| (name, term.to_lowercase())))
+        .filter(|(_, term)| lower.contains(term))
+        .min_by_key(|(name, term)| (std::cmp::Reverse(term.len()), *name))
+        .map(|(name, _)| name.clone())
 }
 
 /// Extract topic terms from a query by simple tokenization.
@@ -71,11 +70,11 @@ pub fn query_tokens(query: &str) -> Vec<String> {
 }
 
 /// Build automatic query-term clusters from a set of queries.
-/// Returns a map: cluster_name → set of query strings belonging to it.
+/// Returns (cluster_name, queries containing it), most frequent term first.
 pub fn auto_cluster_queries(
     queries: &[(String, f64)], // (query, impressions)
     min_queries: usize,
-) -> HashMap<String, HashSet<String>> {
+) -> Vec<(String, HashSet<String>)> {
     // Count term frequency weighted by impressions
     let mut term_freq: HashMap<String, f64> = HashMap::new();
     let mut term_queries: HashMap<String, HashSet<String>> = HashMap::new();
@@ -92,21 +91,19 @@ pub fn auto_cluster_queries(
     }
 
     // Keep terms that appear in at least `min_queries` queries
-    let mut clusters: HashMap<String, HashSet<String>> = term_queries
+    let mut clusters: Vec<(String, HashSet<String>)> = term_queries
         .into_iter()
         .filter(|(_, qs)| qs.len() >= min_queries)
         .collect();
 
-    // Sort by frequency, keep top 20 clusters
-    let mut sorted: Vec<(String, HashSet<String>)> = clusters.drain().collect();
-    sorted.sort_by(|a, b| {
+    // Sort by frequency (then name, so equal terms keep their order), keep top 20 clusters
+    clusters.sort_by(|a, b| {
         let freq_a = term_freq.get(&a.0).copied().unwrap_or(0.0);
         let freq_b = term_freq.get(&b.0).copied().unwrap_or(0.0);
-        freq_b.partial_cmp(&freq_a).unwrap_or(std::cmp::Ordering::Equal)
+        freq_b.total_cmp(&freq_a).then_with(|| a.0.cmp(&b.0))
     });
-    sorted.truncate(20);
-
-    sorted.into_iter().collect()
+    clusters.truncate(20);
+    clusters
 }
 
 /// Merge all clustering strategies into a unified assignment.
@@ -147,6 +144,7 @@ pub fn assign_clusters(
         .cloned()
         .collect();
 
+    // A query containing several terms goes to the most frequent one
     let auto = auto_cluster_queries(&unassigned, 2);
     for (cluster_name, members) in &auto {
         for query in members {
@@ -217,8 +215,31 @@ mod tests {
             ("react hooks tutorial".into(), 50.0),
         ];
         let clusters = auto_cluster_queries(&queries, 2);
-        assert!(clusters.contains_key("astro"));
-        assert!(clusters["astro"].len() >= 2);
+        let (name, members) = &clusters[0];
+        assert_eq!(name, "astro", "most impressions");
+        assert_eq!(members.len(), 3);
+    }
+
+    /// The same queries must give the same clusters on every run.
+    #[test]
+    fn assignment_is_deterministic() {
+        let queries: Vec<(String, f64)> =
+            ["wärmepumpe kosten", "wärmepumpe förderung", "heizung kosten", "heizung förderung"]
+                .iter()
+                .map(|q| (q.to_string(), 100.0))
+                .collect();
+        let manual = HashMap::from([
+            ("a".to_string(), vec!["preis".to_string()]),
+            ("b".to_string(), vec!["/preis".to_string()]),
+        ]);
+        let pages = ["/preisliste".to_string()];
+
+        for _ in 0..50 {
+            let (page_map, query_map) = assign_clusters(&pages, &queries, &manual);
+            assert_eq!(page_map["/preisliste"], "b", "the longer term is more specific");
+            assert_eq!(query_map["wärmepumpe kosten"], "kosten");
+            assert_eq!(query_map["heizung förderung"], "förderung");
+        }
     }
 
     #[test]

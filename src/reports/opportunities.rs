@@ -22,11 +22,13 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
 
     let date_label = format!("last {} days", days);
 
+    let (sc_start, sc_end) = helpers::sc_period(days);
+
     // ── Search Console: top queries ──────────────────────────────────────────
     let queries_req = SearchAnalyticsRequest {
         site_url: sc_url.to_string(),
-        start_date: helpers::days_ago(days),
-        end_date: helpers::yesterday(),
+        start_date: sc_start.clone(),
+        end_date: sc_end.clone(),
         dimensions: vec!["query".into()],
         page_filter: None,
         row_limit: Some(200),
@@ -37,7 +39,7 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         property_id: property_id.clone(),
         date_ranges: vec![DateRange::last_n_days(days)],
         dimensions: vec!["pagePath".into(), "sessionDefaultChannelGroup".into()],
-        metrics: vec!["sessions".into()],
+        metrics: vec!["sessions".into(), "engagementRate".into()],
         dimension_filter: None,
         limit: Some(500),
         order_by: Some(vec![serde_json::json!({
@@ -49,8 +51,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
     // ── Search Console: per-page data ────────────────────────────────────────
     let sc_pages_req = SearchAnalyticsRequest {
         site_url: sc_url.to_string(),
-        start_date: helpers::days_ago(days),
-        end_date: helpers::yesterday(),
+        start_date: sc_start,
+        end_date: sc_end,
         dimensions: vec!["page".into()],
         page_filter: None,
         row_limit: Some(500),
@@ -87,6 +89,7 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         let path = row.dimension_values.first().cloned().unwrap_or_default();
         let channel = row.dimension_values.get(1).map(String::as_str).unwrap_or("");
         let sessions: i64 = row.metric_values.first().and_then(|v| v.parse().ok()).unwrap_or(0);
+        let eng: f64 = row.metric_values.get(1).and_then(|v| v.parse().ok()).unwrap_or(0.0);
 
         let entry = page_map.entry(path.clone()).or_insert_with(|| PageSummary {
             url: path.clone(),
@@ -104,10 +107,17 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
             search: SearchPerformanceBreakdown::default(),
         });
         entry.sessions += sessions;
+        entry.engagement_rate += eng * sessions as f64; // session-weighted, divided below
         match channel {
             "Organic Search" => entry.organic_sessions += sessions,
             "Direct" => entry.direct_sessions += sessions,
             _ => {}
+        }
+    }
+
+    for page in page_map.values_mut() {
+        if page.sessions > 0 {
+            page.engagement_rate /= page.sessions as f64;
         }
     }
 
@@ -215,4 +225,60 @@ fn build_summary(opportunities: &[crate::domain::Opportunity], total: f64) -> St
         parts.join(", "),
         total
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::google::api::FixtureGoogleApi;
+
+    fn config() -> AppConfig {
+        let mut c = AppConfig::default();
+        c.set_ga4_property("properties/1".into(), "example.com".into());
+        c.set_search_console_url("https://example.com/".into());
+        c
+    }
+
+    /// Low CTR, plus the given engagement per channel.
+    fn api(rows: Vec<(Vec<&str>, Vec<&str>)>) -> FixtureGoogleApi {
+        FixtureGoogleApi::new()
+            .with_report(&["pagePath", "sessionDefaultChannelGroup"], rows)
+            .with_search(&["query"], vec![])
+            .with_search(&["page"], vec![(vec!["https://example.com/a"], 50.0, 5000.0, 0.01, 5.0)])
+    }
+
+    fn has_mismatch(report: &OpportunitiesReport) -> bool {
+        report.opportunities.iter().any(|o| o.opportunity_type == OpportunityType::IntentMismatch)
+    }
+
+    /// An intent mismatch needs low CTR and low engagement. The engagement was
+    /// never requested, so every page counted as 0 %.
+    #[tokio::test]
+    async fn an_engaging_page_is_no_intent_mismatch() {
+        let report = build(
+            &config(),
+            &api(vec![
+                (vec!["/a", "Organic Search"], vec!["490", "0.9"]),
+                (vec!["/a", "Referral"], vec!["10", "0.1"]),
+            ]),
+            28,
+        )
+        .await
+        .unwrap();
+
+        assert!(!has_mismatch(&report), "{:?}", report.opportunities);
+    }
+
+    #[tokio::test]
+    async fn a_page_with_low_engagement_still_is_one() {
+        let report = build(
+            &config(),
+            &api(vec![(vec!["/a", "Organic Search"], vec!["500", "0.1"])]),
+            28,
+        )
+        .await
+        .unwrap();
+
+        assert!(has_mismatch(&report));
+    }
 }

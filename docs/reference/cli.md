@@ -1,6 +1,6 @@
 ---
 title: CLI reference
-description: Every command and flag of auditmyvisitors 0.3.1, as the binary's help prints them.
+description: Every command and flag of auditmyvisitors 0.3.2, as the binary's help prints them.
 order: 1
 ---
 

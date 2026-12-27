@@ -24,6 +24,24 @@ pub async fn build(
     let change_date = NaiveDate::parse_from_str(since, "%Y-%m-%d")
         .map_err(|_| AppError::InvalidDate(since.to_string()))?;
 
+    // The after window can only cover days that already have complete data. If that
+    // cuts it short, the before window shrinks in proportion; otherwise the missing
+    // days would read as a drop.
+    let lag = if config.require_search_console_url().is_ok() { helpers::SC_LAG_DAYS } else { 1 };
+    let last_day = chrono::Utc::now().date_naive() - chrono::Duration::days(lag as i64);
+    let available = (last_day - change_date).num_days() + 1;
+    if available < 1 {
+        return Err(AppError::NoDataYet(since.to_string()));
+    }
+    let requested_after = after_days;
+    let shortened = available < requested_after as i64;
+    let (before_days, after_days) = if shortened {
+        let share = available as f64 / requested_after as f64;
+        (((before_days as f64 * share).round() as u32).max(1), available as u32)
+    } else {
+        (before_days, after_days)
+    };
+
     let before_end = change_date - chrono::Duration::days(1);
     let before_start = before_end - chrono::Duration::days(before_days as i64 - 1);
     let after_start = change_date;
@@ -58,7 +76,12 @@ pub async fn build(
     ).await?;
 
     let delta = compute_delta(&before_traffic, &after_traffic, &before_search, &after_search);
-    let summary = generate_summary(&delta);
+    let mut summary = generate_summary(&delta);
+    if shortened {
+        summary.push_str(&format!(
+            "\nOnly {after_days} of {requested_after} days after the change have complete data yet; both periods are shortened accordingly."
+        ));
+    }
 
     let before = ComparisonPeriod {
         start_date: fmt(before_start),
@@ -185,6 +208,9 @@ fn compute_delta(
     b_s: &SearchPerformanceBreakdown,
     a_s: &SearchPerformanceBreakdown,
 ) -> ComparisonDelta {
+    // Without impressions there is no position or CTR; their 0.0 is not a value to compare with
+    let both_seen = b_s.impressions > 0.0 && a_s.impressions > 0.0;
+
     ComparisonDelta {
         sessions_abs: a_t.total_sessions - b_t.total_sessions,
         sessions_pct: helpers::pct_change(b_t.total_sessions as f64, a_t.total_sessions as f64),
@@ -195,8 +221,8 @@ fn compute_delta(
         clicks_pct: helpers::pct_change(b_s.clicks, a_s.clicks),
         impressions_abs: a_s.impressions - b_s.impressions,
         impressions_pct: helpers::pct_change(b_s.impressions, a_s.impressions),
-        ctr_abs: a_s.ctr - b_s.ctr,
-        position_abs: a_s.average_position - b_s.average_position,
+        ctr_abs: if both_seen { a_s.ctr - b_s.ctr } else { 0.0 },
+        position_abs: if both_seen { a_s.average_position - b_s.average_position } else { 0.0 },
     }
 }
 
@@ -314,6 +340,52 @@ mod tests {
         assert!((report.delta.sessions_pct - -25.0).abs() < 1e-9);
         assert_eq!(report.delta.clicks_abs, -50.0);
         assert!((report.delta.position_abs - 1.0).abs() < 1e-9, "position got worse by 1");
+    }
+
+    /// An after window reaching into the future would count days without data as
+    /// a loss. It ends at the last complete day, and the before window follows.
+    #[tokio::test]
+    async fn an_unfinished_after_period_shortens_both_windows() {
+        let api = FixtureGoogleApi::new()
+            .with_report(&["sessionDefaultChannelGroup"], vec![(vec!["Direct"], vec!["100"])])
+            .with_search(&["date"], vec![]);
+
+        // days 9 to 3 ago have final data: 7 of the 30 requested
+        let report = build(&config(), &api, None, 30, 30, &helpers::days_ago(9)).await.unwrap();
+
+        assert_eq!((report.before_days, report.after_days), (7, 7));
+        assert_eq!(report.after.end_date, helpers::days_ago(helpers::SC_LAG_DAYS));
+        assert_eq!(report.before.start_date, helpers::days_ago(16));
+        assert_eq!(report.before.end_date, helpers::days_ago(10));
+        assert!(report.summary.contains("Only 7 of 30 days"), "{}", report.summary);
+    }
+
+    #[tokio::test]
+    async fn a_change_date_without_data_yet_is_an_error() {
+        let err = build(&config(), &FixtureGoogleApi::new(), None, 30, 30, &helpers::days_ago(1))
+            .await
+            .unwrap_err();
+
+        assert!(matches!(err, AppError::NoDataYet(_)));
+    }
+
+    /// No search data after the change means no position, not position 0.
+    #[tokio::test]
+    async fn vanishing_from_search_is_not_a_better_ranking() {
+        let api = FixtureGoogleApi::new()
+            .with_report(&["sessionDefaultChannelGroup"], vec![(vec!["Direct"], vec!["100"])])
+            .with_search_at(
+                &["date"],
+                "2026-01-30",
+                vec![(vec!["2026-02-01"], 50.0, 1000.0, 0.05, 8.0)],
+            )
+            .with_search_at(&["date"], "2026-03-01", vec![]);
+
+        let report = build(&config(), &api, None, 30, 30, "2026-03-01").await.unwrap();
+
+        assert_eq!(report.delta.position_abs, 0.0);
+        assert_eq!(report.delta.clicks_pct, -100.0, "the loss itself is still reported");
+        assert!(!report.insights.iter().any(|i| i.headline.contains("Ranking improved")));
     }
 
     /// A malformed `--since` is rejected before any request goes out.

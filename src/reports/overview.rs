@@ -181,11 +181,14 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
 
     // ── Search Console ──────────────────────────────────────────────────────
     let (search, prev_clicks, prev_impressions) = if let Some(sc) = sc_url {
+        let (cur_start, cur_end) = helpers::sc_period(days);
+        let (prev_start, _) = helpers::sc_prev_period(days);
+
         // Fetch totals (by date) for current + prev period in one request
         let totals_req = SearchAnalyticsRequest {
             site_url: sc.clone(),
-            start_date: helpers::days_ago(days * 2),
-            end_date: helpers::yesterday(),
+            start_date: prev_start,
+            end_date: cur_end.clone(),
             dimensions: vec!["date".into()],
             page_filter: None,
             row_limit: Some(1000),
@@ -193,8 +196,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
 
         let queries_req = SearchAnalyticsRequest {
             site_url: sc,
-            start_date: helpers::days_ago(days),
-            end_date: helpers::yesterday(),
+            start_date: cur_start.clone(),
+            end_date: cur_end,
             dimensions: vec!["query".into()],
             page_filter: None,
             row_limit: Some(50),
@@ -208,8 +211,7 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         let queries_resp = queries_resp?;
 
         // Split rows into current vs previous by date cutoff
-        let cutoff = helpers::days_ago(days);
-        let cutoff_date = chrono::NaiveDate::parse_from_str(&cutoff, "%Y-%m-%d")
+        let cutoff_date = chrono::NaiveDate::parse_from_str(&cur_start, "%Y-%m-%d")
             .unwrap_or_default();
 
         let mut cur_clicks = 0.0f64;
@@ -425,8 +427,8 @@ mod tests {
     /// carrying most of the impressions.
     #[tokio::test]
     async fn search_totals_split_on_the_date_cutoff() {
-        let inside = helpers::days_ago(28);
-        let outside = helpers::days_ago(40);
+        let inside = helpers::sc_period(28).0;
+        let outside = helpers::sc_prev_period(28).1;
 
         let api = FixtureGoogleApi::new()
             .with_report(

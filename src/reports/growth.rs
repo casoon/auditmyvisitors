@@ -37,6 +37,9 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         .unwrap_or_else(|| sc_url.to_string());
     let date_label = format!("last {} days vs. previous period", days);
 
+    let (sc_start, sc_end) = helpers::sc_period(days);
+    let (sc_prev_start, sc_prev_end) = helpers::sc_prev_period(days);
+
     // ── Parallel API calls ──────────────────────────────────────────────────
     let (ga_pages, ga_channels, sc_queries_cur, sc_queries_prev) = tokio::join!(
         // GA4: sessions per page (current + previous)
@@ -70,8 +73,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         api.search_analytics(
             SearchAnalyticsRequest {
                 site_url: sc_url.to_string(),
-                start_date: helpers::days_ago(days),
-                end_date: helpers::yesterday(),
+                start_date: sc_start,
+                end_date: sc_end,
                 dimensions: vec!["query".into()],
                 page_filter: None,
                 row_limit: Some(SC_MAX_ROWS),
@@ -81,8 +84,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         api.search_analytics(
             SearchAnalyticsRequest {
                 site_url: sc_url.to_string(),
-                start_date: helpers::days_ago(days * 2),
-                end_date: helpers::days_ago(days + 1),
+                start_date: sc_prev_start,
+                end_date: sc_prev_end,
                 dimensions: vec!["query".into()],
                 page_filter: None,
                 row_limit: Some(SC_MAX_ROWS),
@@ -110,6 +113,11 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         if range_idx == "date_range_1" {
             *page_previous.entry(path).or_default() += sessions;
         }
+    }
+
+    // Pages without any session left are missing from the current period, not zero in it.
+    for path in page_previous.keys() {
+        page_current.entry(path.clone()).or_default();
     }
 
     let mut page_growth: Vec<GrowthRow> = page_current
@@ -147,6 +155,11 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         if range_idx == "date_range_1" {
             *ch_previous.entry(channel).or_default() += sessions;
         }
+    }
+
+    // As with the pages: a channel without sessions left is missing, not zero.
+    for channel in ch_previous.keys() {
+        ch_current.entry(channel.clone()).or_default();
     }
 
     let mut channel_growth: Vec<ChannelGrowthRow> = ch_current
@@ -286,8 +299,8 @@ mod tests {
         FixtureGoogleApi::new()
             .with_report(&["pagePath"], pages)
             .with_report(&["sessionDefaultChannelGroup"], channels)
-            .with_search_at(&["query"], &helpers::days_ago(28), vec![])
-            .with_search_at(&["query"], &helpers::days_ago(56), vec![])
+            .with_search_at(&["query"], &helpers::sc_period(28).0, vec![])
+            .with_search_at(&["query"], &helpers::sc_prev_period(28).0, vec![])
     }
 
     /// The whole report is current-versus-previous, so a row tagged
@@ -386,5 +399,37 @@ mod tests {
             !report.top_growing_pages.iter().any(|r| r.label == "/gone"),
             "a page with no current sessions cannot be growing"
         );
+    }
+
+    /// GA4 returns no row for a page without sessions. Losing all of them is the
+    /// biggest decline there is, not a missing one.
+    #[tokio::test]
+    async fn a_vanished_page_is_a_decliner() {
+        let report = build(
+            &config(),
+            &api(vec![(vec!["/gone", "date_range_1"], vec!["900"])], vec![]),
+            28,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(report.top_declining_pages.len(), 1);
+        assert_eq!(report.top_declining_pages[0].label, "/gone");
+        assert_eq!(report.top_declining_pages[0].delta, -900.0);
+        assert_eq!(report.top_declining_pages[0].delta_pct, -100.0);
+    }
+
+    #[tokio::test]
+    async fn a_vanished_channel_stays_in_the_list() {
+        let report = build(
+            &config(),
+            &api(vec![], vec![(vec!["Paid Search", "date_range_1"], vec!["300"])]),
+            28,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(report.channel_growth.len(), 1);
+        assert_eq!(report.channel_growth[0].delta, -300);
     }
 }

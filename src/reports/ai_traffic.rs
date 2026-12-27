@@ -66,7 +66,7 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         dimension_filter: Some(serde_json::json!({
             "filter": {
                 "fieldName": "sessionSource",
-                "inListFilter": { "values": ai_values.clone() }
+                "inListFilter": { "values": ai_values }
             }
         })),
         limit: Some(50),
@@ -76,20 +76,19 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         })]),
     };
 
-    // ── GA4: AI sessions in previous period (trend) ─────────────────────────
+    // ── GA4: sessions by source in the previous period (trend) ──────────────
+    // Same request as for the current period: filtered differently, the two are not comparable.
     let prev_ai_req = ReportRequest {
         property_id: property_id.clone(),
         date_ranges: vec![DateRange::prev_period(days)],
         dimensions: vec!["sessionSource".into()],
         metrics: vec!["sessions".into()],
-        dimension_filter: Some(serde_json::json!({
-            "filter": {
-                "fieldName": "sessionSource",
-                "inListFilter": { "values": ai_values }
-            }
-        })),
-        limit: Some(50),
-        order_by: None,
+        dimension_filter: None,
+        limit: Some(200),
+        order_by: Some(vec![serde_json::json!({
+            "metric": { "metricName": "sessions" },
+            "desc": true
+        })]),
     };
 
     let (source_report, ai_page_report, prev_ai_report) = tokio::join!(
@@ -132,6 +131,7 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
     let prev_ai_sessions: i64 = prev_ai_report
         .rows
         .iter()
+        .filter(|r| r.dimension_values.first().is_some_and(|src| is_ai_source(src)))
         .filter_map(|r| r.metric_values.first()?.parse::<i64>().ok())
         .sum();
     let ai_trend_pct = helpers::pct_change(prev_ai_sessions as f64, ai_sessions as f64);
@@ -378,11 +378,7 @@ fn analyze_ai_patterns(
 
     // ── Concrete content recommendations based on top pages ──────────────
     if let Some(top) = ai_pages.first() {
-        let url_short = if top.url.len() > 50 {
-            format!("{}…", &top.url[..49])
-        } else {
-            top.url.clone()
-        };
+        let url_short = crate::helpers::shorten(&top.url, 50, "…");
         recs.push(format!(
             "Your top AI-referred page ({}) serves as a template: create more content \
              with similar structure, depth, and concreteness for adjacent topics.",
@@ -400,4 +396,41 @@ fn analyze_ai_patterns(
     }
 
     (pattern, recs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::google::api::FixtureGoogleApi;
+
+    /// `www.perplexity.ai` counted in the current period but not in the previous
+    /// one, so unchanged traffic looked like growth.
+    #[tokio::test]
+    async fn both_periods_count_the_same_sources() {
+        let mut config = AppConfig::default();
+        config.set_ga4_property("properties/1".into(), "example.com".into());
+        let api = FixtureGoogleApi::new()
+            .with_report_at(
+                &["sessionSource"],
+                &DateRange::last_n_days(28).start_date,
+                vec![
+                    (vec!["www.perplexity.ai"], vec!["100", "0.5"]),
+                    (vec!["google"], vec!["900", "0.5"]),
+                ],
+            )
+            .with_report_at(
+                &["sessionSource"],
+                &DateRange::prev_period(28).start_date,
+                vec![
+                    (vec!["www.perplexity.ai"], vec!["100"]),
+                    (vec!["google"], vec!["500"]),
+                ],
+            )
+            .with_report(&["pagePath"], vec![]);
+
+        let report = build(&config, &api, 28).await.unwrap();
+
+        assert_eq!((report.ai_sessions, report.prev_ai_sessions), (100, 100));
+        assert_eq!(report.ai_trend_pct, 0.0);
+    }
 }

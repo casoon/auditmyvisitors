@@ -5,14 +5,35 @@ use crate::domain::{PageSummary, QueryRow, SearchPerformanceBreakdown};
 
 // ─── Date helpers ────────────────────────────────────────────────────────────
 
+/// Search Console publishes final data two to three days late, so the most
+/// recent days are missing or incomplete. Every window ends this many days ago.
+pub const SC_LAG_DAYS: u32 = 3;
+
 pub fn days_ago(days: u32) -> String {
     let date = chrono::Utc::now() - chrono::Duration::days(days as i64);
     date.format("%Y-%m-%d").to_string()
 }
 
-pub fn yesterday() -> String {
-    let date = chrono::Utc::now() - chrono::Duration::days(1);
-    date.format("%Y-%m-%d").to_string()
+/// Start and end of the last `days` days Search Console has final data for.
+pub fn sc_period(days: u32) -> (String, String) {
+    (days_ago(SC_LAG_DAYS + days - 1), days_ago(SC_LAG_DAYS))
+}
+
+/// Start and end of the period of the same length before [`sc_period`].
+pub fn sc_prev_period(days: u32) -> (String, String) {
+    (days_ago(SC_LAG_DAYS + days * 2 - 1), days_ago(SC_LAG_DAYS + days))
+}
+
+// ─── Text helpers ────────────────────────────────────────────────────────────
+
+/// Shorten `s` to at most `max` characters, `suffix` included.
+/// Counts characters, not bytes: slicing bytes panics inside an umlaut.
+pub fn shorten(s: &str, max: usize, suffix: &str) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let keep = max - suffix.chars().count();
+    s.chars().take(keep).chain(suffix.chars()).collect()
 }
 
 // ─── Metric helpers ──────────────────────────────────────────────────────────
@@ -58,7 +79,38 @@ pub fn match_sc_url_to_path<V>(page_url: &str, page_map: &HashMap<String, V>) ->
     None
 }
 
+/// Add one Search Console row to running totals. The position is an average, so
+/// it is weighted by impressions.
+fn add_search_row(
+    (clicks, impressions, ctr, position): (&mut f64, &mut f64, &mut f64, &mut f64),
+    row: &crate::google::search_console::SearchAnalyticsRow,
+) {
+    let total = *impressions + row.impressions;
+    if total > 0.0 {
+        *position = (*position * *impressions + row.position * row.impressions) / total;
+    }
+    *clicks += row.clicks;
+    *impressions = total;
+    *ctr = if total > 0.0 { *clicks / total } else { 0.0 };
+}
+
+/// Sum of several Search Console rows, with the position weighted by impressions.
+pub fn sum_search_rows(
+    rows: &[crate::google::search_console::SearchAnalyticsRow],
+) -> SearchPerformanceBreakdown {
+    let mut s = SearchPerformanceBreakdown::default();
+    for row in rows {
+        add_search_row(
+            (&mut s.clicks, &mut s.impressions, &mut s.ctr, &mut s.average_position),
+            row,
+        );
+    }
+    s
+}
+
 /// Merge Search Console page-level data into a GA4 page map.
+///
+/// Several URLs can belong to one path (`/a`, `/a/`, `/a#faq`); their figures add up.
 pub fn merge_sc_into_page_map(
     sc_rows: &[crate::google::search_console::SearchAnalyticsRow],
     page_map: &mut HashMap<String, PageSummary>,
@@ -67,13 +119,11 @@ pub fn merge_sc_into_page_map(
         let page_url = row.keys.first().cloned().unwrap_or_default();
         if let Some(key) = match_sc_url_to_path(&page_url, page_map) {
             if let Some(entry) = page_map.get_mut(&key) {
-                entry.search = SearchPerformanceBreakdown {
-                    clicks: row.clicks,
-                    impressions: row.impressions,
-                    ctr: row.ctr,
-                    average_position: row.position,
-                    top_queries: vec![],
-                };
+                let s = &mut entry.search;
+                add_search_row(
+                    (&mut s.clicks, &mut s.impressions, &mut s.ctr, &mut s.average_position),
+                    row,
+                );
             }
         }
     }
@@ -83,6 +133,8 @@ pub fn merge_sc_queries_into_page_map(
     sc_rows: &[crate::google::search_console::SearchAnalyticsRow],
     page_map: &mut HashMap<String, PageSummary>,
 ) {
+    let mut per_page: HashMap<String, HashMap<String, QueryRow>> = HashMap::new();
+
     for row in sc_rows {
         let page_url = row.keys.first().cloned().unwrap_or_default();
         let query = row.keys.get(1).cloned().unwrap_or_default();
@@ -91,23 +143,25 @@ pub fn merge_sc_queries_into_page_map(
         }
 
         if let Some(key) = match_sc_url_to_path(&page_url, page_map) {
-            if let Some(entry) = page_map.get_mut(&key) {
-                entry.search.top_queries.push(QueryRow {
-                    query,
-                    clicks: row.clicks,
-                    impressions: row.impressions,
-                    ctr: row.ctr,
-                    position: row.position,
-                    intent: None,
-                    top_page: None,
-                });
-                entry.search.top_queries.sort_by(|a, b| {
-                    b.clicks
-                        .partial_cmp(&a.clicks)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                });
-                entry.search.top_queries.truncate(5);
-            }
+            let q = per_page.entry(key).or_default().entry(query.clone()).or_insert_with(|| QueryRow {
+                query,
+                clicks: 0.0,
+                impressions: 0.0,
+                ctr: 0.0,
+                position: 0.0,
+                intent: None,
+                top_page: None,
+            });
+            add_search_row((&mut q.clicks, &mut q.impressions, &mut q.ctr, &mut q.position), row);
+        }
+    }
+
+    for (key, queries) in per_page {
+        if let Some(entry) = page_map.get_mut(&key) {
+            let mut top: Vec<QueryRow> = queries.into_values().collect();
+            top.sort_by(|a, b| b.clicks.total_cmp(&a.clicks).then_with(|| a.query.cmp(&b.query)));
+            top.truncate(5);
+            entry.search.top_queries = top;
         }
     }
 }
@@ -127,6 +181,26 @@ pub fn is_brand_query(query: &str, brand_terms: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Byte slicing panicked whenever the cut fell inside a multi-byte character.
+    #[test]
+    fn shorten_cuts_between_characters() {
+        let q = format!("{}ü für wärmepumpen", "a".repeat(38));
+        assert_eq!(shorten(&q, 40, "…"), format!("{}ü…", "a".repeat(38)));
+        assert_eq!(shorten(&"ü".repeat(60), 45, "..."), format!("{}...", "ü".repeat(42)));
+    }
+
+    #[test]
+    fn shorten_keeps_text_that_fits() {
+        assert_eq!(shorten("wärme", 5, "…"), "wärme", "five characters, six bytes");
+    }
+
+    /// Both windows are full length, adjacent, and end before the lag.
+    #[test]
+    fn search_console_periods_leave_out_the_lag() {
+        assert_eq!(sc_period(7), (days_ago(9), days_ago(3)));
+        assert_eq!(sc_prev_period(7), (days_ago(16), days_ago(10)));
+    }
 
     #[test]
     fn pct_change_positive() {

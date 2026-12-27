@@ -95,10 +95,11 @@ pub async fn build(
 
     // ── Search Console: this page + queries ──────────────────────────────────
     let search = if let Some(sc) = sc_url {
+        let (start_date, end_date) = helpers::sc_period(days);
         let query_req = SearchAnalyticsRequest {
             site_url: sc.clone(),
-            start_date: helpers::days_ago(days),
-            end_date: helpers::yesterday(),
+            start_date: start_date.clone(),
+            end_date: end_date.clone(),
             dimensions: vec!["query".into()],
             page_filter: Some(url.to_string()),
             row_limit: Some(20),
@@ -106,11 +107,11 @@ pub async fn build(
 
         let page_req = SearchAnalyticsRequest {
             site_url: sc,
-            start_date: helpers::days_ago(days),
-            end_date: helpers::yesterday(),
+            start_date,
+            end_date,
             dimensions: vec!["page".into()],
             page_filter: Some(url.to_string()),
-            row_limit: Some(1),
+            row_limit: Some(500), // a path can match several URLs
         };
 
         let (query_resp, page_resp) = tokio::join!(
@@ -118,8 +119,7 @@ pub async fn build(
             api.search_analytics(page_req),
         );
 
-        let top_queries: Vec<QueryRow> = query_resp
-            .unwrap_or_default()
+        let top_queries: Vec<QueryRow> = query_resp?
             .rows
             .into_iter()
             .map(|r| QueryRow {
@@ -133,20 +133,9 @@ pub async fn build(
             })
             .collect();
 
-        let (clicks, impressions, ctr, avg_pos) = page_resp
-            .unwrap_or_default()
-            .rows
-            .into_iter()
-            .next()
-            .map(|r| (r.clicks, r.impressions, r.ctr, r.position))
-            .unwrap_or((0.0, 0.0, 0.0, 0.0));
-
         SearchPerformanceBreakdown {
-            clicks,
-            impressions,
-            ctr,
-            average_position: avg_pos,
             top_queries,
+            ..helpers::sum_search_rows(&page_resp?.rows)
         }
     } else {
         SearchPerformanceBreakdown::default()

@@ -3,6 +3,7 @@ use crate::ui::spinner;
 use crate::ui::style::Paint;
 
 use crate::config::AppConfig;
+use crate::errors::without_search_console;
 use crate::google::{self, api::GoogleApi};
 use crate::{auth, export, narrative, reports, snapshots, ui};
 
@@ -126,15 +127,19 @@ async fn run_full_report(config: &AppConfig, api: &impl GoogleApi, days: u32) ->
 
     // 2. Growth Drivers
     let pb = spinner("Analyzing growth drivers…");
-    let growth = reports::growth::build(config, api, days).await?;
+    let growth = without_search_console(reports::growth::build(config, api, days).await)?;
     pb.finish_and_clear();
-    ui::print_growth(&growth);
+    if let Some(growth) = &growth {
+        ui::print_growth(growth);
+    }
 
     // 3. Weekly Trends
     let pb = spinner("Loading weekly trends…");
-    let trends = reports::trends::build(config, api, days).await?;
+    let trends = without_search_console(reports::trends::build(config, api, days).await)?;
     pb.finish_and_clear();
-    ui::print_trends(&trends);
+    if let Some(trends) = &trends {
+        ui::print_trends(trends);
+    }
 
     // 4. Top Pages
     let pb = spinner("Loading top pages…");
@@ -150,21 +155,27 @@ async fn run_full_report(config: &AppConfig, api: &impl GoogleApi, days: u32) ->
 
     // 6. Queries
     let pb = spinner("Analyzing search queries…");
-    let queries = reports::queries::build(config, api, days, 30, "clicks").await?;
+    let queries = without_search_console(reports::queries::build(config, api, days, 30, "clicks").await)?;
     pb.finish_and_clear();
-    ui::print_queries(&queries);
+    if let Some(queries) = &queries {
+        ui::print_queries(queries);
+    }
 
     // 7. Opportunities
     let pb = spinner("Analyzing opportunities…");
-    let opportunities = reports::opportunities::build(config, api, days).await?;
+    let opportunities = without_search_console(reports::opportunities::build(config, api, days).await)?;
     pb.finish_and_clear();
-    ui::print_opportunities(&opportunities);
+    if let Some(opportunities) = &opportunities {
+        ui::print_opportunities(opportunities);
+    }
 
     // 8. Topic Clusters
     let pb = spinner("Analyzing topic clusters…");
-    let clusters = reports::clusters::build(config, api, days).await?;
+    let clusters = without_search_console(reports::clusters::build(config, api, days).await)?;
     pb.finish_and_clear();
-    ui::print_clusters(&clusters);
+    if let Some(clusters) = &clusters {
+        ui::print_clusters(clusters);
+    }
 
     // 9. AI Traffic
     let pb = spinner("Analyzing AI traffic…");
@@ -186,21 +197,26 @@ async fn run_full_report(config: &AppConfig, api: &impl GoogleApi, days: u32) ->
 
     // 12. Content Decay
     let pb = spinner("Analyzing content decay…");
-    let decay = reports::decay::build(config, api, days).await?;
+    let decay = without_search_console(reports::decay::build(config, api, days).await)?;
     pb.finish_and_clear();
-    ui::print_decay(&decay);
+    if let Some(decay) = &decay {
+        ui::print_decay(decay);
+    }
 
     // Management Summary (Narrative Engine)
     let narrative_input = narrative::NarrativeInput {
         overview: Some(&overview),
         top_pages: Some(&top_pages),
-        opportunities: Some(&opportunities),
-        growth: Some(&growth),
+        opportunities: opportunities.as_ref(),
+        growth: growth.as_ref(),
         ai_traffic: Some(&ai),
-        clusters: Some(&clusters),
+        clusters: clusters.as_ref(),
     };
     let summary = narrative::management_summary(&narrative_input);
     ui::print_management_summary(&summary);
+    if config.properties.search_console_url.is_none() {
+        ui::print_search_console_hint();
+    }
 
     ui::print_truncation_warnings(&api.truncations());
 

@@ -22,12 +22,33 @@ pub async fn list_properties(access_token: &str) -> Result<Vec<Ga4Property>> {
     let client = super::http_client();
     let url = format!("{BASE}/accountSummaries");
 
-    let response = super::send_with_retry(|| {
-        client.get(&url).bearer_auth(access_token)
-    }).await?;
+    let mut properties = Vec::new();
+    // 200 is the maximum page size; without it the API returns 50 accounts
+    let mut query = vec![("pageSize", "200".to_string())];
 
-    let body = parse_google_response(response).await?;
+    loop {
+        let response = super::send_with_retry(|| {
+            client.get(&url).query(&query).bearer_auth(access_token)
+        }).await?;
+        let body = parse_google_response(response).await?;
 
+        properties.extend(properties_on_page(&body));
+
+        match next_page_token(&body) {
+            Some(token) => {
+                query.truncate(1);
+                query.push(("pageToken", token));
+            }
+            None => return Ok(properties),
+        }
+    }
+}
+
+fn next_page_token(body: &serde_json::Value) -> Option<String> {
+    body["nextPageToken"].as_str().filter(|t| !t.is_empty()).map(String::from)
+}
+
+fn properties_on_page(body: &serde_json::Value) -> Vec<Ga4Property> {
     let mut properties = Vec::new();
 
     if let Some(summaries) = body["accountSummaries"].as_array() {
@@ -50,5 +71,31 @@ pub async fn list_properties(access_token: &str) -> Result<Vec<Ga4Property>> {
         }
     }
 
-    Ok(properties)
+    properties
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_page_yields_its_properties_and_the_next_token() {
+        let body = json!({
+            "accountSummaries": [{
+                "name": "accountSummaries/1",
+                "propertySummaries": [
+                    { "property": "properties/10", "displayName": "Shop" },
+                    { "property": "properties/11" },
+                ],
+            }],
+            "nextPageToken": "abc",
+        });
+
+        let names: Vec<String> = properties_on_page(&body).into_iter().map(|p| p.display_name).collect();
+        assert_eq!(names, ["Shop", "properties/11"]);
+        assert_eq!(next_page_token(&body).as_deref(), Some("abc"));
+        assert_eq!(next_page_token(&json!({})), None);
+        assert_eq!(next_page_token(&json!({ "nextPageToken": "" })), None);
+    }
 }

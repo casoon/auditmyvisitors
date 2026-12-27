@@ -36,8 +36,6 @@ pub struct ReportViewModel {
 
     // Site Health
     pub sitemap_total_submitted: String,
-    pub sitemap_total_indexed: String,
-    pub sitemap_indexation_rate: String,
     pub sitemap_rows: Vec<SitemapRow>,
     pub url_inspection_rows: Vec<UrlInspectionRow>,
 
@@ -78,8 +76,6 @@ pub struct QueryRow   {
 pub struct SitemapRow {
     pub url: String,
     pub submitted: String,
-    pub indexed: String,
-    pub rate: String,
     pub warnings: String,
     pub errors: String,
     pub last_submitted: String,
@@ -229,7 +225,7 @@ pub fn build_view_model(
             let page = q.top_page.as_deref().unwrap_or("-");
             let page_short = {
                 let u = page.trim_start_matches("https://").trim_start_matches("http://");
-                if u.len() > 50 { format!("{}...", &u[..47]) } else { u.to_string() }
+                crate::helpers::shorten(u, 50, "...")
             };
             KeywordRow {
                 rank:        format!("{}", i + 1),
@@ -321,16 +317,9 @@ pub fn build_view_model(
     });
 
     // ── Site Health ───────────────────────────────────────────────────────────
-    let (sitemap_total_submitted, sitemap_total_indexed, sitemap_indexation_rate, sitemap_rows, url_inspection_rows) =
+    let (sitemap_total_submitted, sitemap_rows, url_inspection_rows) =
         if let Some(sh) = site_health {
-            let rate = if sh.total_submitted > 0 {
-                format!("{:.0}%", sh.total_indexed as f64 / sh.total_submitted as f64 * 100.0)
-            } else { "–".into() };
-
             let rows: Vec<SitemapRow> = sh.sitemaps.iter().map(|s| {
-                let r = if s.submitted_urls > 0 {
-                    format!("{:.0}%", s.indexed_urls as f64 / s.submitted_urls as f64 * 100.0)
-                } else { "–".into() };
                 let status = if s.errors > 0 { "Error" }
                     else if s.warnings > 0 { "Warning" }
                     else if s.is_pending { "Pending" }
@@ -338,8 +327,6 @@ pub fn build_view_model(
                 SitemapRow {
                     url:            shorten_url(&s.url),
                     submitted:      s.submitted_urls.to_string(),
-                    indexed:        s.indexed_urls.to_string(),
-                    rate:           r,
                     warnings:       s.warnings.to_string(),
                     errors:         s.errors.to_string(),
                     last_submitted: s.last_submitted.clone().unwrap_or_else(|| "–".into()),
@@ -348,12 +335,6 @@ pub fn build_view_model(
             }).collect();
 
             let insp: Vec<UrlInspectionRow> = sh.url_inspections.iter().map(|u| {
-                let verdict_label = match u.verdict.as_str() {
-                    "PASS"    => "✓ Indexed",
-                    "FAIL"    => "✗ Not indexed",
-                    "PARTIAL" => "⚠ Partial",
-                    _         => "Unknown",
-                };
                 let mobile = match u.mobile_verdict.as_str() {
                     "PASS" => "✓",
                     "FAIL" => "✗",
@@ -361,7 +342,7 @@ pub fn build_view_model(
                 };
                 UrlInspectionRow {
                     url:       shorten_url(&u.url),
-                    verdict:   verdict_label.into(),
+                    verdict:   verdict_label(&u.verdict).into(),
                     coverage:  u.coverage_state.clone(),
                     robots:    if u.robots_allowed { "✓" } else { "✗ Blocked" }.into(),
                     mobile:    mobile.into(),
@@ -372,13 +353,11 @@ pub fn build_view_model(
 
             (
                 sh.total_submitted.to_string(),
-                sh.total_indexed.to_string(),
-                rate,
                 rows,
                 insp,
             )
         } else {
-            ("–".into(), "–".into(), "–".into(), vec![], vec![])
+            ("–".into(), vec![], vec![])
         };
 
     ReportViewModel {
@@ -404,8 +383,6 @@ pub fn build_view_model(
         opportunity_queries,
         keyword_rows,
         sitemap_total_submitted,
-        sitemap_total_indexed,
-        sitemap_indexation_rate,
         sitemap_rows,
         url_inspection_rows,
         all_pages,
@@ -424,7 +401,7 @@ fn opp_to_row(o: &Opportunity) -> OpportunityRow {
     let kw = o.keyword.as_deref()
         .or(if o.url.is_empty() { None } else { Some(o.url.as_str()) })
         .unwrap_or("-");
-    let kw_short = if kw.len() > 45 { format!("{}...", &kw[..42]) } else { kw.to_string() };
+    let kw_short = crate::helpers::shorten(kw, 45, "...");
 
     let pct = if o.current_clicks > 0.5 {
         format!("+{:.0}%", o.estimated_clicks / o.current_clicks * 100.0)
@@ -441,6 +418,17 @@ fn opp_to_row(o: &Opportunity) -> OpportunityRow {
         effort:           o.opportunity_type.effort_label().to_string(),
         action:           o.action.clone(),
         context:          o.context.clone(),
+    }
+}
+
+/// URL Inspection verdict in the words of Search Console.
+fn verdict_label(verdict: &str) -> &'static str {
+    match verdict {
+        "PASS"    => "✓ Indexed",
+        "FAIL"    => "✗ Not indexed",
+        "NEUTRAL" => "– Excluded", // valid page, deliberately not indexed (noindex, duplicate, …)
+        "PARTIAL" => "⚠ Partial",
+        _         => "Unknown",
     }
 }
 
@@ -465,5 +453,16 @@ pub fn fmt_num(n: i64) -> String {
 
 fn shorten_url(url: &str) -> String {
     let u = url.trim_start_matches("https://").trim_start_matches("http://");
-    if u.len() > 58 { format!("{}...", &u[..55]) } else { u.to_string() }
+    crate::helpers::shorten(u, 58, "...")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn excluded_pages_are_not_unknown() {
+        assert_eq!(verdict_label("NEUTRAL"), "– Excluded");
+        assert_eq!(verdict_label("VERDICT_UNSPECIFIED"), "Unknown");
+    }
 }
