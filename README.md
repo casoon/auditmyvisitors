@@ -8,7 +8,7 @@ Local CLI reporting for Google Analytics 4 and Search Console.
 - Which pages have search visibility but weak on-site performance?
 - Which URLs look promising for CTR or landing page improvements?
 - Which pages have traffic but are not indexed in Google?
-- Are all sitemaps healthy and fully indexed?
+- Are all sitemaps healthy?
 
 The current product is intentionally lightweight:
 
@@ -249,7 +249,7 @@ auditmyvisitors export csv --report queries --limit 100
 
 The tool runs entirely on your local device. There is no server, no backend, no cloud infrastructure.
 
-- OAuth tokens are stored locally at `~/.config/auditmyvisitors/tokens.json`
+- OAuth tokens are stored locally in `auditmyvisitors/tokens.json` inside your config directory: `~/.config` on Linux, `~/Library/Application Support` on macOS, `%APPDATA%` on Windows
 - No data is shared with third parties
 - Read-only access to GA4 and Search Console
 

@@ -593,7 +593,6 @@ pub struct Recommendation {
 pub struct SitemapEntry {
     pub url: String,
     pub submitted_urls: i64,
-    pub indexed_urls: i64,
     pub warnings: i64,
     pub errors: i64,
     pub last_submitted: Option<String>,
@@ -603,7 +602,7 @@ pub struct SitemapEntry {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UrlInspectionResult {
     pub url: String,
-    pub verdict: String,        // "PASS", "FAIL", "PARTIAL", "VERDICT_UNSPECIFIED"
+    pub verdict: String,        // "PASS", "FAIL", "NEUTRAL", "PARTIAL", "VERDICT_UNSPECIFIED"
     pub coverage_state: String,
     pub robots_allowed: bool,
     pub indexing_allowed: bool,
@@ -617,6 +616,5 @@ pub struct SiteHealthReport {
     pub property_name: String,
     pub sitemaps: Vec<SitemapEntry>,
     pub total_submitted: i64,
-    pub total_indexed: i64,
     pub url_inspections: Vec<UrlInspectionResult>,
 }

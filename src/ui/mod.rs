@@ -90,6 +90,16 @@ pub fn print_truncation_warnings(truncations: &[crate::google::api::Truncation])
     eprintln!();
 }
 
+/// Say which parts of a full report are missing without a Search Console property.
+pub fn print_search_console_hint() {
+    println!(
+        "{}\n",
+        "No Search Console property selected — search figures and the reports built on them \
+         (growth, trends, queries, opportunities, clusters, decay) are left out."
+            .muted()
+    );
+}
+
 pub fn print_welcome() {
     println!();
     println!("{}", "auditmyvisitors".accent());

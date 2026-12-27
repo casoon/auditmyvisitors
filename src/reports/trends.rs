@@ -12,6 +12,9 @@ use crate::google::analytics_data::{DateRange, ReportRequest};
 use crate::google::search_console::SearchAnalyticsRequest;
 use crate::helpers;
 
+/// Ranking jumps listed per direction when there are too many to show.
+const MAX_JUMPS_PER_SIDE: usize = 10;
+
 pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Result<TrendsReport> {
     let property_id = config.require_ga4_property()?.to_string();
     let sc_url = config.require_search_console_url()?;
@@ -154,7 +157,15 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         })
         .collect();
     ranking_jumps.sort_by(|a, b| a.delta.partial_cmp(&b.delta).unwrap_or(std::cmp::Ordering::Equal));
-    ranking_jumps.truncate(15);
+    let improved = ranking_jumps.iter().filter(|r| r.delta < 0.0).count();
+    let declined = ranking_jumps.len() - improved;
+    // Improvements come first, losses last: keep the biggest of both, so that many
+    // improvements do not push the losses off the list.
+    if ranking_jumps.len() > MAX_JUMPS_PER_SIDE * 2 {
+        let keep_up = improved.min(MAX_JUMPS_PER_SIDE);
+        let keep_down = declined.min(MAX_JUMPS_PER_SIDE);
+        ranking_jumps.drain(keep_up..ranking_jumps.len() - keep_down);
+    }
 
     // ── Insights ────────────────────────────────────────────────────────────
     let mut report = TrendsReport {
@@ -192,8 +203,6 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         }
     }
 
-    let improved = report.ranking_jumps.iter().filter(|r| r.delta < 0.0).count();
-    let declined = report.ranking_jumps.iter().filter(|r| r.delta > 0.0).count();
     if improved > 0 {
         insights.push(Insight {
             severity: InsightSeverity::Positive,
@@ -425,5 +434,22 @@ mod tests {
         .unwrap();
 
         assert!(report.ranking_jumps.is_empty());
+    }
+
+    /// Many improvements must not push the losses off the list, and the counts
+    /// cover all jumps, not only the ones shown.
+    #[tokio::test]
+    async fn losses_stay_visible_next_to_many_improvements() {
+        let names: Vec<String> = (0..30).map(|i| format!("up {i}")).collect();
+        let mut recent: Vec<_> = names.iter().map(|n| (vec![n.as_str()], 0.0, 0.0, 0.0, 3.0)).collect();
+        let mut prev: Vec<_> = names.iter().map(|n| (vec![n.as_str()], 0.0, 0.0, 0.0, 20.0)).collect();
+        recent.push((vec!["down"], 0.0, 0.0, 0.0, 15.0));
+        prev.push((vec!["down"], 0.0, 0.0, 0.0, 5.0));
+
+        let report = build(&config(), &api(vec![], vec![], recent, prev), 28).await.unwrap();
+
+        assert_eq!(report.ranking_jumps.len(), 11);
+        assert_eq!(report.ranking_jumps.last().unwrap().label, "down");
+        assert!(report.insights.iter().any(|i| i.headline.starts_with("30 keywords")));
     }
 }

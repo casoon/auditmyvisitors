@@ -26,7 +26,7 @@ The PDF is built from the overview, up to 500 top pages and up to 500 queries. I
 - the strongest and the weakest 20 pages and the 10 most isolated pages, whatever `--limit` says,
 - click-gap pages: position 4 to 15, CTR below 2 %, more than 100 impressions,
 - the keyword table with the best-ranking page per query,
-- site health from Search Console: the submitted sitemaps with submitted and indexed URLs,
+- site health from Search Console: the submitted sitemaps with the number of submitted URLs,
   warnings and errors, and a URL inspection of up to 10 pages that have more than 10 sessions
   but no search impressions.
 

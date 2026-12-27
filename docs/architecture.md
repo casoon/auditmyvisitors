@@ -123,7 +123,7 @@ Zwei parallele Senken auf denselben Domain-Modellen:
 
 ## Konfiguration und lokaler Zustand
 
-`AppConfig::load()` liest `~/.config/auditmyvisitors/config.toml` und fällt bei
+`AppConfig::load()` liest `auditmyvisitors/config.toml` im Config-Verzeichnis der Plattform und fällt bei
 fehlender Datei auf Defaults zurück (28 Tage, 20 Top-Pages, Standard-Schwellwerte).
 `require_ga4_property()` / `require_search_console_url()` erzwingen eine Auswahl und
 liefern sonst `AppError::NoPropertySelected`.

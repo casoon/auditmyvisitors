@@ -23,14 +23,23 @@ All notable changes to auditmyvisitors are listed here. auditmyvisitors follows
 
 ### Fixed
 
+- **AI traffic:** the trend counts the same sources in both periods; sources such as `www.perplexity.ai` were missing from the previous one and looked like growth.
 - **Clusters:** the same data gives the same topic clusters on every run.
 - **Compare:** a page without search data after the change is no longer reported as an improved ranking.
 - **Export:** the `PARTIAL DATA` notice goes to stderr, so JSON and CSV written to stdout stay valid.
-- **Growth:** pages that lost all their sessions appear among the declining pages.
+- **Growth:** pages and channels that lost all their sessions appear among the declining ones.
+- **Login:** the browser no longer reports a successful login when access was denied, other browser requests no longer end the login, and waiting stops after two minutes.
 - **Opportunities:** intent mismatches use the real engagement rate; it was always taken as 0 %.
+- **Overview:** works without a Search Console property; the reports that need one are left out with a notice.
+- **Page:** `--url` also finds the search figures for a path such as `/blog/my-article`, and an API error is reported instead of shown as 0.
+- **PDF:** excluded pages are shown as excluded instead of unknown. The indexed URLs and the indexation rate of sitemaps are gone, because Google no longer maintains that figure.
+- **Properties:** more than 50 Analytics accounts are listed completely.
+- **Properties:** choosing "(skip)" for Search Console removes the previous selection instead of keeping it.
+- **Queries:** the totals cover all queries of the period, not only the rows shown.
 - **Queries:** intent signal words such as `abo` or `top` no longer match inside other words ("about", "laptop").
 - **Reports:** long queries and URLs with umlauts or other non-ASCII characters no longer crash the output.
 - **Top pages:** engagement rate, bounce rate and session duration are averaged over all channels by sessions; before, a single channel decided them.
 - **Top pages:** clicks and impressions of several URLs with the same path add up instead of replacing each other.
+- **Trends:** ranking losses stay visible next to many improvements, and the counts cover all jumps.
 - **Trends:** the weekly trend compares the last two complete weeks; the running week is marked as partial.
 

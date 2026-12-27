@@ -31,8 +31,8 @@ page path; the figures of several URLs with one path, such as `/a` and `/a#faq`,
 
 `top-pages`, `page` and `compare` also work with GA4 alone, their search columns then stay
 empty; `ai-traffic`, `channels`, `devices` and `countries` use GA4 only anyway. `queries`, `opportunities`, `clusters` and `decay` need a Search Console property and
-stop with `No Search Console property selected` otherwise. So does `overview`, because it
-builds opportunities, growth, trends and clusters alongside.
+stop with `No Search Console property selected` otherwise. `overview` leaves out growth, trends,
+opportunities and clusters in that case and says so.
 
 ## overview
 
@@ -90,7 +90,8 @@ auditmyvisitors report top-pages --limit 50 --sort-by clicks
 auditmyvisitors report page --url https://example.com/my-page
 ```
 
-GA4 and Search Console figures for one URL, with the queries it ranks for.
+GA4 and Search Console figures for one page, with the queries it ranks for. `--url` takes a full
+URL or a path such as `/my-page`. A path covers every Search Console URL with that path.
 
 ## compare
 
@@ -124,7 +125,8 @@ auditmyvisitors report queries --limit 100 --sort-by ctr
 ```
 
 `--limit` defaults to 30; `--sort-by` takes `clicks` (default), `impressions`, `ctr` or
-`position`. Each query is shown with the page it ranks best on (lowest average position), and
+`position`. The totals above the table cover all queries of the period, up to 5,000, not only the
+rows shown. Each query is shown with the page it ranks best on (lowest average position), and
 queries are classified by intent: informational, navigational, commercial or transactional.
 Queries containing one of the `brand_terms` from the config count as navigational.
 
