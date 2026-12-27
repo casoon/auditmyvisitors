@@ -87,7 +87,7 @@ auditmyvisitors --version
 ```
 
 ```text
-auditmyvisitors 0.3.2
+auditmyvisitors 0.4.0
 ```
 
 Next: the [Quickstart](../quickstart/).

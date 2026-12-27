@@ -5,6 +5,8 @@ All notable changes to auditmyvisitors are listed here. auditmyvisitors follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Added
 
 - **Install:** Installers for macOS and Linux (shell) and Windows (PowerShell) in every release; they verify the SHA-256 checksum and install into `~/.local/bin`. Details: [Installation](https://casoon.github.io/auditmyvisitors/docs/getting-started/installation/).
