@@ -72,4 +72,4 @@ engagement rates are fractions (`0.3` is 30 %).
 ## clusters
 
 Manual topic clusters for `report clusters`: a cluster name and the terms that assign a page or
-query to it. They come in addition to the clusters derived from URL paths and query terms.
+query to it. If terms of several clusters match, the longest term decides. They come in addition to the clusters derived from URL paths and query terms.

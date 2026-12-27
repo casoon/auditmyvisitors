@@ -85,7 +85,7 @@ pub async fn build(
             direct_sessions: 0,
             engagement_rate: 0.0,
             bounce_rate: 0.0,
-            avg_session_duration_secs: dur,
+            avg_session_duration_secs: 0.0,
             new_user_share: 0.0,
             key_events: 0,
             scroll_events: 0,
@@ -95,8 +95,10 @@ pub async fn build(
         });
 
         entry.sessions += sessions;
-        entry.engagement_rate = eng;
-        entry.bounce_rate = bounce;
+        // Rates and averages: accumulate session-weighted, divided by the sessions below
+        entry.engagement_rate += eng * sessions as f64;
+        entry.bounce_rate += bounce * sessions as f64;
+        entry.avg_session_duration_secs += dur * sessions as f64;
         entry.key_events += key_events;
         entry.new_user_share += new_users as f64; // accumulate raw new users, convert to share below
         match channel {
@@ -130,10 +132,11 @@ pub async fn build(
 
     // ── Search Console: per page ─────────────────────────────────────────────
     if let Some(sc) = sc_url {
+        let (start_date, end_date) = helpers::sc_period(days);
         let sc_req = SearchAnalyticsRequest {
             site_url: sc,
-            start_date: helpers::days_ago(days),
-            end_date: helpers::yesterday(),
+            start_date,
+            end_date,
             dimensions: vec!["page".into()],
             page_filter: None,
             row_limit: Some(SC_MAX_ROWS),
@@ -158,9 +161,12 @@ pub async fn build(
         helpers::merge_sc_queries_into_page_map(&sc_query_resp.rows, &mut page_map);
     }
 
-    // ── Convert raw newUsers count → share ─────────────────────────────────
+    // ── Convert accumulated sums → averages and share ──────────────────────
     for page in page_map.values_mut() {
         if page.sessions > 0 {
+            page.engagement_rate /= page.sessions as f64;
+            page.bounce_rate /= page.sessions as f64;
+            page.avg_session_duration_secs /= page.sessions as f64;
             page.new_user_share /= page.sessions as f64;
         }
     }
@@ -345,5 +351,67 @@ mod tests {
 
         assert_eq!(report.pages[0].url, "/many-clicks");
         assert_eq!(report.pages[1].url, "/many-sessions");
+    }
+
+    fn page_row<'a>(channel: &'a str, metrics: Vec<&'a str>) -> (Vec<&'a str>, Vec<&'a str>) {
+        (vec!["/a", channel], metrics)
+    }
+
+    /// GA4 returns one row per channel. Rates are averaged by sessions, so ten
+    /// referral visits do not overwrite 990 organic ones.
+    #[tokio::test]
+    async fn rates_are_weighted_across_channels() {
+        let api = FixtureGoogleApi::new()
+            .with_report(
+                &["pagePath", "sessionDefaultChannelGroup"],
+                vec![
+                    page_row("Organic Search", vec!["990", "0.8", "60", "0.2", "1", "0"]),
+                    page_row("Referral", vec!["10", "0.1", "10", "0.9", "1", "0"]),
+                ],
+            )
+            .with_report(&["pagePath", "eventName"], vec![])
+            .with_search(&["page"], vec![])
+            .with_search(&["page", "query"], vec![]);
+
+        let report = build(&config(), &api, 28, 10, "sessions").await.unwrap();
+
+        let page = &report.pages[0];
+        assert!((page.engagement_rate - 0.793).abs() < 1e-9, "{}", page.engagement_rate);
+        assert!((page.bounce_rate - 0.207).abs() < 1e-9, "{}", page.bounce_rate);
+        assert!((page.avg_session_duration_secs - 59.5).abs() < 1e-9, "{}", page.avg_session_duration_secs);
+    }
+
+    /// Search Console lists `/a` and `/a#faq` separately, GA4 only knows `/a`.
+    #[tokio::test]
+    async fn url_variants_of_a_page_add_up() {
+        let a = "https://www.example.com/a";
+        let faq = "https://www.example.com/a#faq";
+        let api = FixtureGoogleApi::new()
+            .with_report(
+                &["pagePath", "sessionDefaultChannelGroup"],
+                vec![page_row("Organic Search", vec!["990", "0.8", "60", "0.2", "1", "0"])],
+            )
+            .with_report(&["pagePath", "eventName"], vec![])
+            .with_search(
+                &["page"],
+                vec![(vec![a], 500.0, 10000.0, 0.05, 4.0), (vec![faq], 2.0, 2500.0, 0.0008, 9.0)],
+            )
+            .with_search(
+                &["page", "query"],
+                vec![
+                    (vec![a, "x"], 10.0, 100.0, 0.1, 2.0),
+                    (vec![faq, "x"], 5.0, 100.0, 0.05, 4.0),
+                ],
+            );
+
+        let report = build(&config(), &api, 28, 10, "sessions").await.unwrap();
+
+        let search = &report.pages[0].search;
+        assert_eq!((search.clicks, search.impressions), (502.0, 12500.0));
+        assert!((search.average_position - 5.0).abs() < 1e-9, "weighted by impressions");
+        assert!((search.ctr - 502.0 / 12500.0).abs() < 1e-9);
+        assert_eq!(search.top_queries.len(), 1, "one query, not two rows");
+        assert_eq!(search.top_queries[0].clicks, 15.0);
+        assert!((search.top_queries[0].position - 3.0).abs() < 1e-9);
     }
 }

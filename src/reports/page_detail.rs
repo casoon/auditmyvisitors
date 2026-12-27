@@ -95,10 +95,11 @@ pub async fn build(
 
     // ── Search Console: this page + queries ──────────────────────────────────
     let search = if let Some(sc) = sc_url {
+        let (start_date, end_date) = helpers::sc_period(days);
         let query_req = SearchAnalyticsRequest {
             site_url: sc.clone(),
-            start_date: helpers::days_ago(days),
-            end_date: helpers::yesterday(),
+            start_date: start_date.clone(),
+            end_date: end_date.clone(),
             dimensions: vec!["query".into()],
             page_filter: Some(url.to_string()),
             row_limit: Some(20),
@@ -106,8 +107,8 @@ pub async fn build(
 
         let page_req = SearchAnalyticsRequest {
             site_url: sc,
-            start_date: helpers::days_ago(days),
-            end_date: helpers::yesterday(),
+            start_date,
+            end_date,
             dimensions: vec!["page".into()],
             page_filter: Some(url.to_string()),
             row_limit: Some(1),

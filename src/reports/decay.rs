@@ -17,21 +17,24 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
 
     let date_label = format!("last {} vs. previous {} days", days, days);
 
-    // Current period: last N days
+    let (start_date, end_date) = helpers::sc_period(days);
+    let (prev_start, prev_end) = helpers::sc_prev_period(days);
+
+    // Current period: last N days with final data
     let current_req = SearchAnalyticsRequest {
         site_url: sc_url.to_string(),
-        start_date: helpers::days_ago(days),
-        end_date: helpers::yesterday(),
+        start_date,
+        end_date,
         dimensions: vec!["page".into()],
         page_filter: None,
         row_limit: Some(SC_MAX_ROWS),
     };
 
-    // Previous period: N*2..N+1 days ago
+    // Previous period: the N days before that
     let prev_req = SearchAnalyticsRequest {
         site_url: sc_url.to_string(),
-        start_date: helpers::days_ago(days * 2),
-        end_date: helpers::days_ago(days + 1),
+        start_date: prev_start,
+        end_date: prev_end,
         dimensions: vec!["page".into()],
         page_filter: None,
         row_limit: Some(SC_MAX_ROWS),
@@ -193,8 +196,8 @@ mod tests {
         previous: Vec<(Vec<&str>, f64, f64, f64, f64)>,
     ) -> FixtureGoogleApi {
         FixtureGoogleApi::new()
-            .with_search_at(&["page"], &helpers::days_ago(28), current)
-            .with_search_at(&["page"], &helpers::days_ago(56), previous)
+            .with_search_at(&["page"], &helpers::sc_period(28).0, current)
+            .with_search_at(&["page"], &helpers::sc_prev_period(28).0, previous)
     }
 
     /// Both periods ask for the same dimension and differ only in their dates.

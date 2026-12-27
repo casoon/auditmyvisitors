@@ -477,9 +477,22 @@ pub struct TrendsReport {
     pub insights: Vec<Insight>,
 }
 
+impl TrendsReport {
+    /// The last two complete weeks, older one first. A week that has just begun
+    /// compared with a full one would always look like a collapse.
+    pub fn last_complete_weeks(&self) -> Option<(&WeekRow, &WeekRow)> {
+        let mut complete = self.weeks.iter().rev().filter(|w| w.complete);
+        let last = complete.next()?;
+        let prev = complete.next()?;
+        Some((prev, last))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WeekRow {
     pub week_start: String,
+    /// All seven days lie inside the report period and have final data
+    pub complete: bool,
     pub sessions: i64,
     pub clicks: f64,
     pub impressions: f64,

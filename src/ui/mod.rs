@@ -61,16 +61,17 @@ fn worst_per_dimension(
 ///
 /// A truncated result is worse than a missing one: the numbers look complete
 /// and are not. Reported once per run, per set of dimensions, after the tables
-/// so it is the last thing on screen.
+/// so it is the last thing on screen. Goes to stderr: an export without
+/// `--output` writes its JSON or CSV to stdout.
 pub fn print_truncation_warnings(truncations: &[crate::google::api::Truncation]) {
     if truncations.is_empty() {
         return;
     }
 
-    println!("{}", "PARTIAL DATA".heading());
+    eprintln!("{}", "PARTIAL DATA".heading());
     for t in worst_per_dimension(truncations) {
         match t.total {
-            Some(total) => println!(
+            Some(total) => eprintln!(
                 "  {} {}: {} of {} rows — the figures above cover the top {}.",
                 "⚠".warn(),
                 t.what.accent(),
@@ -78,7 +79,7 @@ pub fn print_truncation_warnings(truncations: &[crate::google::api::Truncation])
                 format_number(total),
                 format_number(t.returned as i64),
             ),
-            None => println!(
+            None => eprintln!(
                 "  {} {}: {} rows, the maximum requested — there may be more.",
                 "⚠".warn(),
                 t.what.accent(),
@@ -86,7 +87,7 @@ pub fn print_truncation_warnings(truncations: &[crate::google::api::Truncation])
             ),
         }
     }
-    println!();
+    eprintln!();
 }
 
 pub fn print_welcome() {
@@ -615,13 +616,11 @@ pub fn print_trend_highlights(report: &TrendsReport) {
 
     println!("{}", "TREND HIGHLIGHTS".heading());
 
-    if report.weeks.len() >= 2 {
-        let prev = &report.weeks[report.weeks.len() - 2];
-        let last = report.weeks.last().unwrap();
+    if let Some((prev, last)) = report.last_complete_weeks() {
         let sessions_pct = crate::helpers::pct_change(prev.sessions as f64, last.sessions as f64);
         let clicks_pct = crate::helpers::pct_change(prev.clicks, last.clicks);
         println!(
-            "  Last week vs previous: sessions {:+.0}%, clicks {:+.0}%",
+            "  Last full week vs previous: sessions {:+.0}%, clicks {:+.0}%",
             sessions_pct,
             clicks_pct
         );
@@ -815,10 +814,7 @@ fn format_duration(secs: f64) -> String {
 }
 
 fn shorten_url(url: &str, max: usize) -> String {
-    if url.len() <= max {
-        return url.to_string();
-    }
-    format!("{}…", &url[..max - 1])
+    crate::helpers::shorten(url, max, "…")
 }
 
 fn add_comparison_row(
@@ -902,7 +898,7 @@ pub fn print_opportunities(report: &OpportunitiesReport) {
         let kw = opp.keyword.as_deref()
             .or(if opp.url.is_empty() { None } else { Some(opp.url.as_str()) })
             .unwrap_or("-");
-        let kw_short = if kw.len() > 45 { format!("{}...", &kw[..42]) } else { kw.to_string() };
+        let kw_short = crate::helpers::shorten(kw, 45, "...");
 
         table.add_row(vec![
             Cell::new(i + 1).set_alignment(CellAlignment::Right),
@@ -1530,7 +1526,7 @@ pub fn print_trends(report: &TrendsReport) {
         ]);
         for w in &report.weeks {
             table.add_row(vec![
-                Cell::new(&w.week_start),
+                Cell::new(if w.complete { w.week_start.clone() } else { format!("{} (partial)", w.week_start) }),
                 Cell::new(format_number(w.sessions)).set_alignment(CellAlignment::Right),
                 Cell::new(format_f64(w.clicks)).set_alignment(CellAlignment::Right),
                 Cell::new(format_f64(w.impressions)).set_alignment(CellAlignment::Right),

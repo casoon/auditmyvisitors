@@ -37,6 +37,9 @@ pub enum AppError {
 
     #[error("Invalid date format '{0}' — expected YYYY-MM-DD")]
     InvalidDate(String),
+
+    #[error("No complete data since {0} yet — Google publishes it with up to three days delay")]
+    NoDataYet(String),
 }
 
 pub type Result<T> = std::result::Result<T, AppError>;

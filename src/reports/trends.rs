@@ -22,6 +22,12 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         .unwrap_or_else(|| sc_url.to_string());
     let date_label = format!("last {} days (weekly trend)", days);
 
+    let (sc_start, sc_end) = helpers::sc_period(days);
+    let (recent_start, recent_end) = helpers::sc_period(14);
+    let (prev_start, prev_end) = helpers::sc_prev_period(14);
+    // GA4 starts later, Search Console ends earlier: both cover the days in between.
+    let (full_from, full_to) = (helpers::days_ago(days), sc_end.clone());
+
     // ── Parallel: GA4 daily sessions + SC daily + SC query comparison ────────
     let (ga_daily, sc_daily, sc_queries_recent, sc_queries_prev) = tokio::join!(
         api.run_report(
@@ -38,8 +44,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         api.search_analytics(
             SearchAnalyticsRequest {
                 site_url: sc_url.to_string(),
-                start_date: helpers::days_ago(days),
-                end_date: helpers::yesterday(),
+                start_date: sc_start,
+                end_date: sc_end,
                 dimensions: vec!["date".into()],
                 page_filter: None,
                 row_limit: Some(500),
@@ -49,8 +55,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         api.search_analytics(
             SearchAnalyticsRequest {
                 site_url: sc_url.to_string(),
-                start_date: helpers::days_ago(14),
-                end_date: helpers::yesterday(),
+                start_date: recent_start,
+                end_date: recent_end,
                 dimensions: vec!["query".into()],
                 page_filter: None,
                 row_limit: Some(500),
@@ -60,8 +66,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         api.search_analytics(
             SearchAnalyticsRequest {
                 site_url: sc_url.to_string(),
-                start_date: helpers::days_ago(28),
-                end_date: helpers::days_ago(15),
+                start_date: prev_start,
+                end_date: prev_end,
                 dimensions: vec!["query".into()],
                 page_filter: None,
                 row_limit: Some(500),
@@ -109,6 +115,7 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
             let ctr = if impressions > 0.0 { clicks / impressions } else { 0.0 };
             WeekRow {
                 week_start: week.clone(),
+                complete: is_complete_week(week, &full_from, &full_to),
                 sessions,
                 clicks,
                 impressions,
@@ -150,18 +157,23 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
     ranking_jumps.truncate(15);
 
     // ── Insights ────────────────────────────────────────────────────────────
+    let mut report = TrendsReport {
+        property_name,
+        date_range: date_label,
+        weeks,
+        ranking_jumps,
+        insights: vec![],
+    };
     let mut insights = Vec::new();
 
     // Trend direction
-    if weeks.len() >= 2 {
-        let last = weeks.last().unwrap();
-        let prev = &weeks[weeks.len() - 2];
+    if let Some((prev, last)) = report.last_complete_weeks() {
         let session_trend = helpers::pct_change(prev.sessions as f64, last.sessions as f64);
         if session_trend > 15.0 {
             insights.push(Insight {
                 severity: InsightSeverity::Positive,
                 category: InsightCategory::Trend,
-                headline: format!("Sessions rising: {:+.0}% last week", session_trend),
+                headline: format!("Sessions rising: {:+.0}% in the last full week", session_trend),
                 explanation: format!(
                     "{} -> {} sessions (week {} vs. {})",
                     prev.sessions, last.sessions, prev.week_start, last.week_start
@@ -171,7 +183,7 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
             insights.push(Insight {
                 severity: InsightSeverity::Warning,
                 category: InsightCategory::Trend,
-                headline: format!("Sessions falling: {:.0}% last week", session_trend),
+                headline: format!("Sessions falling: {:.0}% in the last full week", session_trend),
                 explanation: format!(
                     "{} -> {} sessions (week {} vs. {})",
                     prev.sessions, last.sessions, prev.week_start, last.week_start
@@ -180,8 +192,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         }
     }
 
-    let improved = ranking_jumps.iter().filter(|r| r.delta < 0.0).count();
-    let declined = ranking_jumps.iter().filter(|r| r.delta > 0.0).count();
+    let improved = report.ranking_jumps.iter().filter(|r| r.delta < 0.0).count();
+    let declined = report.ranking_jumps.iter().filter(|r| r.delta > 0.0).count();
     if improved > 0 {
         insights.push(Insight {
             severity: InsightSeverity::Positive,
@@ -199,13 +211,18 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         });
     }
 
-    Ok(TrendsReport {
-        property_name,
-        date_range: date_label,
-        weeks,
-        ranking_jumps,
-        insights,
-    })
+    report.insights = insights;
+    Ok(report)
+}
+
+/// Is every day of the week starting on `week_start` within `from`..=`to`?
+/// All three are `YYYY-MM-DD`, so they compare as text.
+fn is_complete_week(week_start: &str, from: &str, to: &str) -> bool {
+    let Ok(monday) = chrono::NaiveDate::parse_from_str(week_start, "%Y-%m-%d") else {
+        return false;
+    };
+    let sunday = (monday + chrono::Duration::days(6)).format("%Y-%m-%d").to_string();
+    week_start >= from && sunday.as_str() <= to
 }
 
 /// Convert a date string (YYYYMMDD or YYYY-MM-DD) to its ISO week start (Monday).
@@ -242,8 +259,8 @@ mod tests {
         FixtureGoogleApi::new()
             .with_report(&["date"], ga_daily)
             .with_search(&["date"], sc_daily)
-            .with_search_at(&["query"], &helpers::days_ago(14), recent_queries)
-            .with_search_at(&["query"], &helpers::days_ago(28), prev_queries)
+            .with_search_at(&["query"], &helpers::sc_period(14).0, recent_queries)
+            .with_search_at(&["query"], &helpers::sc_prev_period(14).0, prev_queries)
     }
 
     /// GA4 dates arrive as `YYYYMMDD` and Search Console dates as `YYYY-MM-DD`.
@@ -269,6 +286,37 @@ mod tests {
         assert_eq!(week.week_start, "2026-03-02", "the Monday of that week");
         assert_eq!(week.sessions, 300);
         assert_eq!(week.clicks, 50.0, "search data joined onto the same week");
+    }
+
+    /// The running week is not compared with a full one: with the same traffic
+    /// every day there is no trend, whatever weekday the report runs on.
+    #[tokio::test]
+    async fn constant_traffic_is_not_a_trend() {
+        let dates: Vec<String> = (1..=28).map(|d| helpers::days_ago(d).replace('-', "")).collect();
+        let report = build(
+            &config(),
+            &api(
+                dates.iter().map(|d| (vec![d.as_str()], vec!["100"])).collect(),
+                vec![],
+                vec![],
+                vec![],
+            ),
+            28,
+        )
+        .await
+        .unwrap();
+
+        let (prev, last) = report.last_complete_weeks().expect("28 days hold two full weeks");
+        assert_eq!((prev.sessions, last.sessions), (700, 700));
+        assert!(report.insights.is_empty(), "{:?}", report.insights);
+    }
+
+    #[test]
+    fn a_week_is_complete_only_inside_the_period() {
+        // Monday 2026-03-02 to Sunday 2026-03-08
+        assert!(is_complete_week("2026-03-02", "2026-03-02", "2026-03-08"));
+        assert!(!is_complete_week("2026-03-02", "2026-03-03", "2026-03-08"), "starts too early");
+        assert!(!is_complete_week("2026-03-02", "2026-03-02", "2026-03-07"), "Sunday is missing");
     }
 
     /// Days collapse into their ISO week, and weeks come out in order.

@@ -23,8 +23,11 @@ last 28 days unless `--days` (`-d`) says otherwise or `default_days` in
 | `devices` | Traffic by device category (desktop, mobile, tablet) | `-d` |
 | `countries` | Traffic by country | `-d`, `-n` |
 
+Search Console publishes final data two to three days late. Its figures therefore cover the same
+number of days but end three days ago, while the GA4 figures end yesterday.
+
 GA4 reports paths, Search Console full URLs. Where a report uses both, the two are matched per
-page path.
+page path; the figures of several URLs with one path, such as `/a` and `/a#faq`, add up.
 
 `top-pages`, `page` and `compare` also work with GA4 alone, their search columns then stay
 empty; `ai-traffic`, `channels`, `devices` and `countries` use GA4 only anyway. `queries`, `opportunities`, `clusters` and `decay` need a Search Console property and
@@ -99,6 +102,10 @@ auditmyvisitors report compare --url https://example.com/page --since 2026-03-01
 Two windows around a change date such as a deploy: `--before` days before `--since` and
 `--after` days from it, 30 each by default. Without `--url` the comparison covers the whole site.
 
+If not all days after the change have complete data yet, the second window ends at the last
+complete day, the first one shrinks in proportion, and the summary says so. Without a single
+complete day the report stops with `No complete data since …`.
+
 ## opportunities
 
 ```sh
@@ -138,7 +145,8 @@ auditmyvisitors report clusters
 ```
 
 Pages and queries grouped into topics in three ways: by the first meaningful URL path segment,
-by the most frequent terms in the top queries, and by the manual clusters in
+by the most frequent terms in the top queries (a query with several of them goes to the most
+frequent one), and by the manual clusters in
 [config.toml](../configuration/#clusters).
 
 ## decay
