@@ -32,7 +32,6 @@ pub async fn build(
         .map(|s| SitemapEntry {
             url:            s.path.clone(),
             submitted_urls: s.submitted,
-            indexed_urls:   s.indexed,
             warnings:       s.warnings,
             errors:         s.errors,
             last_submitted: s.last_submitted.clone(),
@@ -41,7 +40,6 @@ pub async fn build(
         .collect();
 
     let total_submitted: i64 = sitemaps.iter().map(|s| s.submitted_urls).sum();
-    let total_indexed:   i64 = sitemaps.iter().map(|s| s.indexed_urls).sum();
 
     // ── 2. URL Inspection (top problem pages — sequential, rate-limit safe) ───
     let inspect_targets: Vec<String> = problem_pages
@@ -77,7 +75,6 @@ pub async fn build(
         property_name,
         sitemaps,
         total_submitted,
-        total_indexed,
         url_inspections,
     })
 }

@@ -97,7 +97,7 @@ pub async fn build(
         _ => queries.sort_by(|a, b| b.clicks.total_cmp(&a.clicks)),
     }
 
-    queries.truncate(limit);
+    // Totals cover every query, not only the ones shown: cut to `limit` afterwards
 
     // Brand / Non-Brand split
     let brand_clicks: f64 = queries.iter()
@@ -123,6 +123,8 @@ pub async fn build(
     } else {
         0.0
     };
+
+    queries.truncate(limit);
 
     // Insights
     let mut insights = Vec::new();
@@ -274,5 +276,32 @@ mod tests {
         }];
         let map = best_page_per_query(&rows);
         assert_eq!(map.get("lonely").map(String::as_str), Some(""));
+    }
+
+    /// `--limit` shortens the table. The totals and the brand share describe the
+    /// whole period and must not depend on it.
+    #[tokio::test]
+    async fn totals_do_not_depend_on_the_limit() {
+        use crate::google::api::FixtureGoogleApi;
+
+        let mut config = AppConfig::default();
+        config.set_search_console_url("https://example.com/".into());
+        config.report.brand_terms = vec!["acme".into()];
+        let api = FixtureGoogleApi::new()
+            .with_search(
+                &["query"],
+                vec![
+                    (vec!["shoes"], 60.0, 1000.0, 0.06, 2.0),
+                    (vec!["acme"], 40.0, 1000.0, 0.04, 4.0),
+                ],
+            )
+            .with_search(&["query", "page"], vec![]);
+
+        let report = build(&config, &api, 28, 1, "clicks").await.unwrap();
+
+        assert_eq!(report.queries.len(), 1);
+        assert_eq!((report.total_clicks, report.total_impressions), (100.0, 2000.0));
+        assert_eq!((report.brand_clicks, report.non_brand_clicks), (40.0, 60.0));
+        assert!((report.avg_position - 3.0).abs() < 1e-9);
     }
 }

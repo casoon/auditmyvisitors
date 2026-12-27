@@ -28,7 +28,7 @@ Aktuell gültige Entscheidungen — kein Archiv abgelöster Varianten.
 > *Konsequenz:* Builds ohne gesetzte Credentials sind funktionsfähig, aber nicht
 > login-fähig — deshalb der Umweg über `make build` / `make release`.
 
-> **Lokaler Zustand unter `~/.config/auditmyvisitors/`**
+> **Lokaler Zustand im Config-Verzeichnis der Plattform**
 > Tokens, Konfiguration und Snapshots liegen als Dateien im Config-Verzeichnis des
 > Nutzers.
 > *Grund:* passt zum Local-First-Versprechen; es gibt keinen Ort, an dem Daten sonst

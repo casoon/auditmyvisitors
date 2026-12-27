@@ -43,3 +43,28 @@ pub enum AppError {
 }
 
 pub type Result<T> = std::result::Result<T, AppError>;
+
+/// Turn "no Search Console property selected" into `None`, for reports that are
+/// one part of a larger run. Every other error stays an error.
+pub fn without_search_console<T>(result: Result<T>) -> Result<Option<T>> {
+    match result {
+        Err(AppError::NoSearchConsolePropertySelected) => Ok(None),
+        other => other.map(Some),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_missing_search_console_property_is_optional() {
+        assert_eq!(without_search_console(Ok(1)).unwrap(), Some(1));
+        assert!(matches!(
+            without_search_console::<()>(Err(AppError::NoSearchConsolePropertySelected)),
+            Ok(None)
+        ));
+        assert!(without_search_console::<()>(Err(AppError::NoPropertySelected)).is_err());
+        assert!(without_search_console::<()>(Err(AppError::RateLimited)).is_err());
+    }
+}

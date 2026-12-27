@@ -157,6 +157,11 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         }
     }
 
+    // As with the pages: a channel without sessions left is missing, not zero.
+    for channel in ch_previous.keys() {
+        ch_current.entry(channel.clone()).or_default();
+    }
+
     let mut channel_growth: Vec<ChannelGrowthRow> = ch_current
         .iter()
         .map(|(ch, &cur)| {
@@ -412,5 +417,19 @@ mod tests {
         assert_eq!(report.top_declining_pages[0].label, "/gone");
         assert_eq!(report.top_declining_pages[0].delta, -900.0);
         assert_eq!(report.top_declining_pages[0].delta_pct, -100.0);
+    }
+
+    #[tokio::test]
+    async fn a_vanished_channel_stays_in_the_list() {
+        let report = build(
+            &config(),
+            &api(vec![], vec![(vec!["Paid Search", "date_range_1"], vec!["300"])]),
+            28,
+        )
+        .await
+        .unwrap();
+
+        assert_eq!(report.channel_growth.len(), 1);
+        assert_eq!(report.channel_growth[0].delta, -300);
     }
 }

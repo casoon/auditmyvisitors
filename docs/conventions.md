@@ -60,7 +60,8 @@ die Hälfte der Nutzer unsichtbar.
 
 - Unit-Tests liegen inline im jeweiligen Modul in einem `#[cfg(test)] mod tests`.
 - Getestet werden vor allem reine Funktionen: Scores, Klassifikation, Clustering,
-  Schwellwertlogik, Formatierung. Für API-Clients gibt es keine Tests.
+  Schwellwertlogik, Formatierung. Bei den API-Clients sind nur
+  Filter-Aufbau und Antwort-Parsing getestet, nicht die HTTP-Aufrufe.
 - Domain-Structs sind öffentlich und ohne Konstruktor — wird ein Feld ergänzt,
   müssen alle Testfixtures mitgezogen werden.
 - Report-Module werden über `FixtureGoogleApi` getestet, das Requests an ihren

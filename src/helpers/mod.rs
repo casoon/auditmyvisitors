@@ -1,7 +1,7 @@
 //! Shared helper functions used across reports, insights, and exports.
 
 use std::collections::HashMap;
-use crate::domain::{PageSummary, QueryRow};
+use crate::domain::{PageSummary, QueryRow, SearchPerformanceBreakdown};
 
 // ─── Date helpers ────────────────────────────────────────────────────────────
 
@@ -92,6 +92,20 @@ fn add_search_row(
     *clicks += row.clicks;
     *impressions = total;
     *ctr = if total > 0.0 { *clicks / total } else { 0.0 };
+}
+
+/// Sum of several Search Console rows, with the position weighted by impressions.
+pub fn sum_search_rows(
+    rows: &[crate::google::search_console::SearchAnalyticsRow],
+) -> SearchPerformanceBreakdown {
+    let mut s = SearchPerformanceBreakdown::default();
+    for row in rows {
+        add_search_row(
+            (&mut s.clicks, &mut s.impressions, &mut s.ctr, &mut s.average_position),
+            row,
+        );
+    }
+    s
 }
 
 /// Merge Search Console page-level data into a GA4 page map.
