@@ -24,6 +24,7 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         .unwrap_or_else(|| sc_url.to_string());
     let date_label = format!("last {} days (topic clusters)", days);
 
+    let (start_date, end_date) = helpers::sc_period(days);
     // ── Parallel: GA4 sessions per page + SC queries + SC pages ────────────
     let (ga_pages, sc_queries, sc_pages) = tokio::join!(
         api.run_report(
@@ -40,8 +41,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         api.search_analytics(
             SearchAnalyticsRequest {
                 site_url: sc_url.to_string(),
-                start_date: helpers::days_ago(days),
-                end_date: helpers::yesterday(),
+                start_date: start_date.clone(),
+                end_date: end_date.clone(),
                 dimensions: vec!["query".into()],
                 page_filter: None,
                 row_limit: Some(500),
@@ -50,8 +51,8 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         api.search_analytics(
             SearchAnalyticsRequest {
                 site_url: sc_url.to_string(),
-                start_date: helpers::days_ago(days),
-                end_date: helpers::yesterday(),
+                start_date,
+                end_date,
                 dimensions: vec!["page".into()],
                 page_filter: None,
                 row_limit: Some(500),
@@ -207,7 +208,11 @@ pub async fn build(config: &AppConfig, api: &impl GoogleApi, days: u32) -> Resul
         })
         .collect();
 
-    cluster_list.sort_by_key(|c| std::cmp::Reverse(c.sessions));
+    // Query-only clusters all have 0 sessions; without the tie-breakers their order,
+    // and so which of them survive the cut, would change from run to run.
+    cluster_list.sort_by(|a, b| {
+        (b.sessions, b.queries).cmp(&(a.sessions, a.queries)).then_with(|| a.name.cmp(&b.name))
+    });
     cluster_list.truncate(20);
 
     // ── Insights ───────────────────────────────────────────────────────────

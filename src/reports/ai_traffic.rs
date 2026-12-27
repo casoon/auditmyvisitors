@@ -378,11 +378,7 @@ fn analyze_ai_patterns(
 
     // ── Concrete content recommendations based on top pages ──────────────
     if let Some(top) = ai_pages.first() {
-        let url_short = if top.url.len() > 50 {
-            format!("{}…", &top.url[..49])
-        } else {
-            top.url.clone()
-        };
+        let url_short = crate::helpers::shorten(&top.url, 50, "…");
         recs.push(format!(
             "Your top AI-referred page ({}) serves as a template: create more content \
              with similar structure, depth, and concreteness for adjacent topics.",

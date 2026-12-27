@@ -28,6 +28,10 @@
 - **GA4-Datenhorizont.** Aggregierte Standardberichte, kein Rohdatenzugriff: keine
   Event-Sequenz-/Funnel-Analysen, keine exakte Query-zu-Conversion-Attribution, keine
   Joins gegen CRM/CMS.
+- **Search-Console-Verzug.** Endgültige Daten erscheinen erst nach zwei bis drei Tagen.
+  Alle Search-Console-Fenster enden deshalb `helpers::SC_LAG_DAYS` (3) Tage vor heute
+  (`helpers::sc_period` / `sc_prev_period`), GA4-Fenster gestern. Ein Fenster bis gestern
+  ließe jeden Trend zu negativ aussehen.
 - **Rate Limits.** Google-Aufrufe werden maximal dreimal wiederholt (Backoff,
   `Retry-After`), Timeout 30 Sekunden. Länger laufende Exporte mit hohem `--limit`
   können dadurch scheitern statt beliebig zu warten.

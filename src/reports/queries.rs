@@ -40,10 +40,11 @@ pub async fn build(
 
     let date_label = format!("last {} days", days);
 
+    let (start_date, end_date) = helpers::sc_period(days);
     let req = SearchAnalyticsRequest {
         site_url: sc_url.to_string(),
-        start_date: helpers::days_ago(days),
-        end_date: helpers::yesterday(),
+        start_date: start_date.clone(),
+        end_date: end_date.clone(),
         dimensions: vec!["query".into()],
         page_filter: None,
         row_limit: Some(5_000),
@@ -51,8 +52,8 @@ pub async fn build(
 
     let req_pages = SearchAnalyticsRequest {
         site_url: sc_url.to_string(),
-        start_date: helpers::days_ago(days),
-        end_date: helpers::yesterday(),
+        start_date,
+        end_date,
         dimensions: vec!["query".into(), "page".into()],
         page_filter: None,
         row_limit: Some(SC_MAX_ROWS),

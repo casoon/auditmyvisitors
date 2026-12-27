@@ -229,7 +229,7 @@ pub fn build_view_model(
             let page = q.top_page.as_deref().unwrap_or("-");
             let page_short = {
                 let u = page.trim_start_matches("https://").trim_start_matches("http://");
-                if u.len() > 50 { format!("{}...", &u[..47]) } else { u.to_string() }
+                crate::helpers::shorten(u, 50, "...")
             };
             KeywordRow {
                 rank:        format!("{}", i + 1),
@@ -424,7 +424,7 @@ fn opp_to_row(o: &Opportunity) -> OpportunityRow {
     let kw = o.keyword.as_deref()
         .or(if o.url.is_empty() { None } else { Some(o.url.as_str()) })
         .unwrap_or("-");
-    let kw_short = if kw.len() > 45 { format!("{}...", &kw[..42]) } else { kw.to_string() };
+    let kw_short = crate::helpers::shorten(kw, 45, "...");
 
     let pct = if o.current_clicks > 0.5 {
         format!("+{:.0}%", o.estimated_clicks / o.current_clicks * 100.0)
@@ -465,5 +465,5 @@ pub fn fmt_num(n: i64) -> String {
 
 fn shorten_url(url: &str) -> String {
     let u = url.trim_start_matches("https://").trim_start_matches("http://");
-    if u.len() > 58 { format!("{}...", &u[..55]) } else { u.to_string() }
+    crate::helpers::shorten(u, 58, "...")
 }

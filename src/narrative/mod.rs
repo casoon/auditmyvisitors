@@ -496,11 +496,7 @@ fn interpret_ai(ai: &AiTrafficReport) -> Option<String> {
 }
 
 fn shorten(s: &str, max: usize) -> String {
-    if s.len() <= max {
-        s.to_string()
-    } else {
-        format!("{}…", &s[..max - 1])
-    }
+    crate::helpers::shorten(s, max, "…")
 }
 
 #[cfg(test)]

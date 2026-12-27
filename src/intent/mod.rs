@@ -40,19 +40,29 @@ impl Intent {
 
 // ─── Pattern lists ──────────────────────────────────────────────────────────
 
-const TRANSACTIONAL_PATTERNS: &[&str] = &[
-    "kaufen", "bestellen", "preis", "kosten", "kostenlos", "gratis", "free",
-    "download", "herunterladen", "anmelden", "registrieren", "signup", "sign up",
-    "buchen", "mieten", "abo", "subscription", "pricing", "buy", "order",
-    "gutschein", "coupon", "rabatt", "discount", "trial",
+// Two lists per intent. Stems match anywhere, so German compounds count too
+// ("heizungskosten", "preisvergleich"). Words match only as whole words, because
+// they also occur inside unrelated ones: "abo" in "about", "top" in "laptop".
+
+const TRANSACTIONAL_STEMS: &[&str] = &[
+    "kaufen", "bestellen", "preis", "kosten", "gratis", "download",
+    "herunterladen", "anmelden", "registrieren", "signup", "mieten",
+    "subscription", "pricing", "gutschein", "coupon", "rabatt", "discount",
 ];
 
-const COMMERCIAL_PATTERNS: &[&str] = &[
-    "vergleich", "vergleichen", "vs", "versus", "oder", "alternative",
-    "alternativen", "test", "testbericht", "review", "reviews", "erfahrung",
-    "erfahrungen", "bewertung", "bewertungen", "beste", "bester", "bestes",
-    "top", "empfehlung", "empfehlungen", "ranking", "comparison", "compare",
-    "which", "welche", "welcher", "welches", "lohnt sich",
+const TRANSACTIONAL_WORDS: &[&str] = &[
+    "free", "sign up", "buchen", "abo", "abos", "buy", "order", "trial",
+];
+
+const COMMERCIAL_STEMS: &[&str] = &[
+    "vergleich", "alternative", "testbericht", "testsieger", "erfahrung",
+    "bewertung", "empfehlung", "comparison", "compare", "welche",
+];
+
+const COMMERCIAL_WORDS: &[&str] = &[
+    "vs", "versus", "oder", "test", "tests", "review", "reviews", "beste",
+    "besten", "bester", "bestes", "top", "ranking", "rankings", "which",
+    "lohnt sich",
 ];
 
 const INFORMATIONAL_PATTERNS: &[&str] = &[
@@ -76,13 +86,20 @@ pub fn classify(query: &str, brand_terms: &[String]) -> Intent {
         return Intent::Navigational;
     }
 
+    // Single spaces around every word, so a whole word is " word "
+    let words: Vec<&str> = q.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let padded = format!(" {} ", words.join(" "));
+    let matches = |stems: &[&str], words: &[&str]| {
+        stems.iter().any(|s| q.contains(s)) || words.iter().any(|w| padded.contains(&format!(" {w} ")))
+    };
+
     // Transactional has highest priority
-    if TRANSACTIONAL_PATTERNS.iter().any(|p| q.contains(p)) {
+    if matches(TRANSACTIONAL_STEMS, TRANSACTIONAL_WORDS) {
         return Intent::Transactional;
     }
 
     // Commercial
-    if COMMERCIAL_PATTERNS.iter().any(|p| q.contains(p)) {
+    if matches(COMMERCIAL_STEMS, COMMERCIAL_WORDS) {
         return Intent::Commercial;
     }
 
@@ -146,6 +163,27 @@ mod tests {
         assert_eq!(classify("netlify pricing", &[]), Intent::Transactional);
         assert_eq!(classify("tool kostenlos download", &[]), Intent::Transactional);
         assert_eq!(classify("anmelden github", &[]), Intent::Transactional);
+    }
+
+    /// Short signal words must not fire inside unrelated words.
+    #[test]
+    fn signal_words_inside_other_words_do_not_count() {
+        for q in [
+            "about us", "laptop reinigen", "moderne küche", "latest news", "border collie",
+            "freelancer", "labor", "stop motion", "industrial design",
+        ] {
+            assert_eq!(classify(q, &[]), Intent::Informational, "{q}");
+        }
+    }
+
+    #[test]
+    fn compounds_and_phrases_still_count() {
+        assert_eq!(classify("heizungskosten berechnen", &[]), Intent::Transactional);
+        assert_eq!(classify("free-trial crm", &[]), Intent::Transactional);
+        assert_eq!(classify("sign up newsletter", &[]), Intent::Transactional);
+        assert_eq!(classify("wärmepumpen testsieger", &[]), Intent::Commercial);
+        assert_eq!(classify("die besten laptops", &[]), Intent::Commercial);
+        assert_eq!(classify("lohnt sich photovoltaik", &[]), Intent::Commercial);
     }
 
     #[test]
