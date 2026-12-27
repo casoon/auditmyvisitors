@@ -148,7 +148,7 @@ pub fn generate(vm: &ReportViewModel, output_path: &str) -> anyhow::Result<()> {
         .add_component(Section::new("Google Analytics").with_level(1))
         .add_component(Section::new("Traffic by Channel").with_level(2))
         .add_component(
-            TextBlock::new(format!("Engagement Rate: {}  -  Zeitraum: {}", vm.engagement_rate, vm.date_range))
+            TextBlock::new(format!("Engagement Rate: {}  -  Period: {}", vm.engagement_rate, vm.date_range))
                 .with_line_height("1.4em"),
         );
 
@@ -350,13 +350,13 @@ pub fn generate(vm: &ReportViewModel, output_path: &str) -> anyhow::Result<()> {
                 ).with_title("Why Are These Pages Invisible in Search?")
             );
             let mut insp_table = AuditTable::new(vec![
-                TableColumn::new("Page").with_width("30%"),
+                TableColumn::new("Page").with_width("27%"),
                 TableColumn::new("Status").with_width("13%"),
-                TableColumn::new("Coverage").with_width("25%"),
-                TableColumn::new("Robots").with_width("10%"),
-                TableColumn::new("Mobile").with_width("8%"),
-                TableColumn::new("Canonical").with_width("8%"),
-                TableColumn::new("Last Crawl").with_width("6%"),
+                TableColumn::new("Coverage").with_width("16%"),
+                TableColumn::new("Robots").with_width("11%"),
+                TableColumn::new("Mobile").with_width("10%"),
+                TableColumn::new("Canonical").with_width("10%"),
+                TableColumn::new("Last Crawl").with_width("13%"),
             ]).with_title("URL Inspection Results");
             for row in &vm.url_inspection_rows {
                 insp_table = insp_table.add_row(vec![
